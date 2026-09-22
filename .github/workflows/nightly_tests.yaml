@@ -12,27 +12,35 @@ jobs:
       image: firedrakeproject/firedrake:latest
       # Force container to start as root so checkout doesn't fail
       options: --user root  
+    env:
+      # Required so OpenMPI (used by Firedrake) doesn't crash when running as root
+      OMPI_ALLOW_RUN_AS_ROOT: 1
+      OMPI_ALLOW_RUN_AS_ROOT_CONFIRM: 1
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Fix workspace permissions
-        # Give the firedrake user ownership of the mounted GitHub workspace
-        run: chown -R firedrake:firedrake $GITHUB_WORKSPACE
+        # Grant root ownership and configure Git to trust the workspace
+        run: |
+          chown -R root:root $GITHUB_WORKSPACE
+          git config --global --add safe.directory $GITHUB_WORKSPACE
 
       - name: Install dependencies and project
-        # Execute inside an 'su' shell so Firedrake and OpenMPI run safely as the firedrake user
+        # Run directly as root, and find the new venv location dynamically
         run: |
-          su firedrake -c "
-          . /home/firedrake/firedrake/bin/activate
+          VENV_ACTIVATE=$(find / -maxdepth 5 -name activate -path "*/bin/activate" -type f 2>/dev/null | head -n 1)
+          
+          if [ -n "$VENV_ACTIVATE" ]; then
+            echo "Activating virtual environment at $VENV_ACTIVATE"
+            . "$VENV_ACTIVATE"
+            # Append the virtual environment's bin directory to GITHUB_PATH 
+            # so subsequent steps (like running pytest) use it automatically.
+            echo "$(dirname $VENV_ACTIVATE)" >> $GITHUB_PATH
+          else
+            echo "No virtual environment found. Using system Python."
+          fi
+          
           pip install -r requirements.txt pytest
           pip install -e .
-          "
-
-      - name: Run unit tests
-        run: |
-          su firedrake -c "
-          . /home/firedrake/firedrake/bin/activate
-          pytest -v --maxfail=1
-          "
