@@ -40,7 +40,8 @@ def main():
 
     #print(f"DEBUG cmd: {cmd}", flush=True)
 
-    result = subprocess.run(cmd, env=os.environ.copy())
+    # run inside the save directory, because the solvers write vis/ and *.npz to the current folder
+    result = subprocess.run(cmd, env=os.environ.copy(), cwd=save_dir)
     sys.exit(result.returncode)
 
 if __name__ == "__main__":
