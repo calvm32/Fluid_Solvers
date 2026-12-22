@@ -486,6 +486,8 @@ def timestepper_BDF2(get_data, Z, dx , ds, t0, T, dt, make_weak_form_BDF2, make_
     enstrophy_list = []
     lift_list = []
     drag_list = []
+    lift_voigt_list = []
+    drag_voigt_list = []
     every_time_list = []
     all_time_list = []
     values_at_probes = []
@@ -510,6 +512,7 @@ def timestepper_BDF2(get_data, Z, dx , ds, t0, T, dt, make_weak_form_BDF2, make_
     u_old = Function(Z)
     u = Function(Z)
     u_exact = Function(Z)
+    u_t = Function(Z)
 
     mesh = Z.mesh().meshes[-1] if hasattr(Z.mesh(), "meshes") else Z.mesh()
 
@@ -567,6 +570,12 @@ def timestepper_BDF2(get_data, Z, dx , ds, t0, T, dt, make_weak_form_BDF2, make_
                                     bcs=bcs, nullspace=nullspace,
                                     solver_parameters=solver_parameters, appctx=appctx,
                                     Umax=Umax, char_length=char_length)
+    
+    # e_x and e_y on the body, zero at all other nodes (used for the forces)
+    if is_mixed and have_interior_body:
+        ext_x, ext_y = Function(Z.sub(0).collapse()), Function(Z.sub(0).collapse())
+        DirichletBC(ext_x.function_space(), Constant((1.0, 0.0)), 6).apply(ext_x)
+        DirichletBC(ext_y.function_space(), Constant((0.0, 1.0)), 6).apply(ext_y)
 
     # get energy + report run starting
     energy = sqrt(assemble(inner(u_old.sub(0), u_old.sub(0)) * dx))
@@ -683,6 +692,11 @@ def timestepper_BDF2(get_data, Z, dx , ds, t0, T, dt, make_weak_form_BDF2, make_
         else:
             solver(t,dt)
         t += dt
+
+        # BDF2 time derivative, needed for the forces
+        if is_mixed and (step + 1) % compute_every == 0:
+            u_t.assign((1.5*u - 2.0*u_old + 0.5*u_older)/dt)
+
         u_older.assign(u_old)
         u_old.assign(u)
 
@@ -724,24 +738,42 @@ def timestepper_BDF2(get_data, Z, dx , ds, t0, T, dt, make_weak_form_BDF2, make_
                 
                 # -------- force coefficients --------
                 if have_interior_body:
-                    n = FacetNormal(mesh)
-                    tan_n = as_vector((-n[1], n[0]))
-
+                    # Force on the body from the momentum residual tested with e_x, e_y
+                    # extended into the first layer of cells. For NSV this includes the
+                    # stress alpha^2 grad(u_t). It is far more accurate than the surface
+                    # integral on a polygonal body.
                     v = u_old.sub(0)
                     p = u_old.sub(1)
-
-                    v_dt_tangent = dot(grad(dot(v, tan_n)), n) # velocity derivative in tangent direction
+                    v_t = u_t.sub(0)
 
                     nu = Umax*char_length/Re
+                    coef = 2.0/(char_length*Umax**2)
+                    f_body = get_data(t)["ufl_f"]
+                    a2 = alpha**2 if alpha is not None else 0.0
 
-                    Cd = (2.0/(char_length*Umax**2) * assemble((nu*v_dt_tangent*n[1] - p*n[0]) * ds(6)))
-                    Cl = (-2.0/(char_length*Umax**2) * assemble((nu*v_dt_tangent*n[0] + p*n[1]) * ds(6)))
+                    for ext, lst in ((ext_x, drag_list), (ext_y, lift_list)):
+                        lst.append(-coef*assemble((
+                            inner(v_t, ext) + a2*inner(grad(v_t), grad(ext))
+                            + inner(dot(v, nabla_grad(v)), ext)
+                            + nu*inner(grad(v), grad(ext))
+                            + (gamma or 0.0)*div(v)*div(ext)
+                            - p*div(ext) - inner(f_body, ext)
+                        )*dx))  
 
-                    drag_list.append(Cd)
-                    lift_list.append(Cl)
+                    # Voigt part alone (surface integral; n points into the body).
+                    # Subtract it from drag/lift for the pressure + viscous force.
+                    if alpha is not None:
+                        n = FacetNormal(mesh)
+                        traction_v = a2*dot(grad(v_t), n)
+                        drag_voigt_list.append(-coef*assemble(traction_v[0]*ds(6)))
+                        lift_voigt_list.append(-coef*assemble(traction_v[1]*ds(6)))
+                    else:
+                        drag_voigt_list.append(0.0)
+                        lift_voigt_list.append(0.0)
+                        
                 else:
-                    drag_list.append(np.nan)
-                    lift_list.append(np.nan)
+                    for lst in (drag_list, lift_list, drag_voigt_list, lift_voigt_list):
+                        lst.append(np.nan)
 
                 # -------- compute stats!!! --------
                 pdfs.sample_velocity(u_old.sub(0))
@@ -807,6 +839,8 @@ def timestepper_BDF2(get_data, Z, dx , ds, t0, T, dt, make_weak_form_BDF2, make_
                     enstrophy=np.array(enstrophy_list),
                     drag=np.array(drag_list),
                     lift=np.array(lift_list),
+                    drag_voigt=np.array(drag_voigt_list),
+                    lift_voigt=np.array(lift_voigt_list),
 
                     # probe
                     probes=np.array(probes),
@@ -866,6 +900,8 @@ def timestepper_BDF2(get_data, Z, dx , ds, t0, T, dt, make_weak_form_BDF2, make_
             enstrophy=np.array(enstrophy_list),
             drag=np.array(drag_list),
             lift=np.array(lift_list),
+            drag_voigt=np.array(drag_voigt_list),
+            lift_voigt=np.array(lift_voigt_list),
 
             # probe
             probes=np.array(probes),
