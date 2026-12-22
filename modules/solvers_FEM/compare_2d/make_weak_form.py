@@ -13,13 +13,16 @@ def make_weak_form_NSE_BDF2(idt, f, f_old, g, g_old, U_older, U_old, dx, ds, gam
     - implicit grad-div
     """
 
-    # Extrapolated forcing
-    f_bdf2 = 2.0*f.sub(0) - f_old.sub(0)
-    g_bdf2 = 2.0*g.sub(0) - g_old.sub(0)
+    # BDF2 is fully implicit: data are evaluated at t_{n+1}
+    f_bdf2 = f.sub(0)
+    g_bdf2 = g.sub(0)
 
     # Old velocities
-    u_old,  _ = split(U_old)
+    u_old, _ = split(U_old)
     u_older, _ = split(U_older)
+
+    # second-order extrapolation of the advecting velocity to t_{n+1}
+    u_adv = 2.0*u_old - u_older
 
     def forms(U, V):
         u, p = split(U)
@@ -34,8 +37,8 @@ def make_weak_form_NSE_BDF2(idt, f, f_old, g, g_old, U_older, U_old, dx, ds, gam
 
             # Skew-symmetric Oseen advection
             + 0.5 * (
-                inner(dot(u_old, nabla_grad(u)), v)
-            - inner(dot(u_old, nabla_grad(v)), u)
+                inner(dot(u_adv, nabla_grad(u)), v)
+                - inner(dot(u_adv, nabla_grad(v)), u)
             ) * dx
 
             # Viscosity
@@ -77,13 +80,16 @@ def make_weak_form_NSV_BDF2(idt, f, f_old, g, g_old, U_older, U_old, dx, ds, gam
     - implicit grad-div
     """
 
-    # Extrapolated forcing
-    f_bdf2 = 2.0*f.sub(0) - f_old.sub(0)
-    g_bdf2 = 2.0*g.sub(0) - g_old.sub(0)
+    # BDF2 is fully implicit: data are evaluated at t_{n+1}
+    f_bdf2 = f.sub(0)
+    g_bdf2 = g.sub(0)
 
     # Old velocities
-    u_old,  _ = split(U_old)
+    u_old, _ = split(U_old)
     u_older, _ = split(U_older)
+    
+    # second-order extrapolation of the advecting velocity to t_{n+1}
+    u_adv = 2.0*u_old - u_older
 
     def forms(U, V):
         u, p = split(U)
@@ -155,8 +161,8 @@ def make_weak_form_NSE_CN(idt, f, f_old, g, g_old, U_old, dx, ds, theta, gamma, 
 
             # Skew-symmetric Oseen advection
             + 0.5 * (
-                inner(dot(u_old, nabla_grad(u)), v)
-            - inner(dot(u_old, nabla_grad(v)), u)
+                inner(dot(u_adv, nabla_grad(u)), v)
+                - inner(dot(u_adv, nabla_grad(v)), u)
             ) * dx
 
             # Viscosity
