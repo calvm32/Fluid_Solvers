@@ -1,18 +1,16 @@
-scale: 0.001
+scale: 5.0
 
-# velocity exact
-ufl_v0: "scale*as_vector([
-    Re*(sin(y*pi/H)*exp((-1*pi**2*t)/(H**2*Re)) + 0.5*P*y*(y - H)),
-    0.0
-  ])"
+# velocity boundary inflow
+ufl_inflow: "as_vector([scale*4*y*(H-y)/(H**2), 0.0])"
 
-ufl_inflow: "ufl_v0"
+# velocity initial guess
+ufl_v0: "as_vector([scale*4*y*(H-y)/(H**2), 0.0])"
 
-# pressure exact
-ufl_p0: "scale*(P*x + G)"
+# pressure initial guess
+ufl_p0: "0"
 
-# source termexact
-ufl_f: "as_vector([0.0,0.0])"
+# source term
+ufl_f: "as_vector([0.0, 0.0])"
 
 # velocity boundary conditions (DIRICHLET)
 ufl_vel_bc1: "ufl_inflow"               # left
