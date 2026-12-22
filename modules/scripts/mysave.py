@@ -15,6 +15,9 @@ class RunConfig:
     problem: str
     mms: bool
     elements: str | None
+    cda: bool = False
+    mesh: str | None = None
+    set: list | None = None
 
 # -----------------
 # template resolver
@@ -292,7 +295,7 @@ def apply_overrides(save_path, overrides):
 
         changes.append((file_name, key, old_value, value))
 
-    if cahnges is not []:
+    if changes is not []:
         print("\nApplied overrides:")
 
     def fmt(v):
