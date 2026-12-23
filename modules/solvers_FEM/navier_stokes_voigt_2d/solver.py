@@ -14,6 +14,7 @@ from modules.processing.printoff import blue
 from modules.processing.config_setup import *
 import matplotlib.pyplot as plt
 from modules.processing.post_processing.ns import plot_nse
+from modules.processing.checkpoint import load_mesh
 
 def main(save_dir):
 
@@ -98,8 +99,8 @@ def main(save_dir):
     # ------------
 
     blue(f"\n*** Starting solve ***", spaced=True)
-
-    mesh = Mesh(MESH_PATH)
+    
+    mesh = load_mesh(MESH_PATH)
     x, y = SpatialCoordinate(mesh)
 
     dx = Measure("dx", domain=mesh)
@@ -251,7 +252,8 @@ def main(save_dir):
                 solver_parameters=solver_parameters,
                 appctx=appctx, vtkfile_name=vtkfile_name, 
                 Umax=Umax, char_length=char_length, probes=probes,
-                stats_start=stats_start, sample_every=sample_every)
+                stats_start=stats_start, sample_every=sample_every,
+                checkpoint=True)
 
     comm.Barrier()
     if rank == 0:

@@ -12,6 +12,7 @@ from modules.processing.post_processing import *
 from modules.processing.statistics.MPI_energy_spectra_2d import MPI_energy_spectra_2d
 from modules.processing.statistics.FFT_energy_spectra_2d import FFT_energy_spectra_2d
 from modules.processing.statistics.probe_sampler import ProbeSampler
+from modules.processing.checkpoint import Checkpointer
 
 def timestepper_CN(get_data, Z, dx , ds, t0, T, dt, make_weak_form, theta, sample_xmax, sample_ymax, sample_zmax=None, gamma=None, Re=None, alpha=None,
                 bcs=None, nullspace=None, solver_parameters=None, appctx=None, vtkfile_name="Soln", Umax=1, char_length=1, probes=[[6.2, 4, 0]]):
@@ -461,7 +462,8 @@ def timestepper_CN(get_data, Z, dx , ds, t0, T, dt, make_weak_form, theta, sampl
 
 
 def timestepper_BDF2(get_data, Z, dx , ds, t0, T, dt, make_weak_form_BDF2, make_weak_form_CN, sample_xmax, sample_ymax, sample_zmax=None, gamma=None, Re=None,
-                alpha=None, bcs=None, nullspace=None, solver_parameters=None, appctx=None, vtkfile_name="Soln", Umax=1, char_length=1, probes=[[6.2, 4, 0]], stats_start=None, sample_every=25):
+                alpha=None, bcs=None, nullspace=None, solver_parameters=None, appctx=None, vtkfile_name="Soln", Umax=1, char_length=1, 
+                probes=[[6.2, 4, 0]], stats_start=None, sample_every=25, checkpoint=False):
     """
     BDF2 timestepper for velocity or velocity x pressure function spaces
     """
@@ -642,13 +644,38 @@ def timestepper_BDF2(get_data, Z, dx , ds, t0, T, dt, make_weak_form_BDF2, make_
     t = t0
     step = 0
 
-    all_time_list.append(t0)
-    energy_list.append(energy)
-    if is_mixed:
-        div_list.append(sqrt(assemble(div(u.sub(0))**2 * dx)))
+    # -------- resume from a checkpoint if there is one --------
+    checkpointer = None
+    resumed = None
+    if is_mixed and checkpoint:
+        checkpointer = Checkpointer(
+            mesh,
+            fields={"u": u, "u_old": u_old, "u_older": u_older},
+            lists={
+                "energy": energy_list, "palinstrophy": palinstrophy_list,
+                "stream_func": stream_func_list, "enstrophy": enstrophy_list,
+                "lift": lift_list, "drag": drag_list,
+                "lift_voigt": lift_voigt_list, "drag_voigt": drag_voigt_list,
+                "every_time": every_time_list, "all_time": all_time_list,
+                "values_at_probes": values_at_probes, "probe_time": probe_time_list,
+                "v_error": v_error_list, "p_error": p_error_list, "div": div_list,
+            },
+            samplers={"pdfs": pdfs, "struct_func": struct_func},
+        )
+        resumed = checkpointer.load()
+
+    if resumed is not None:
+        step, t = resumed
+        text(f"*** Resuming from checkpoint at step {step}, t = {t:.6f} ***", spaced=True)
+    else:
+        all_time_list.append(t0)
+        energy_list.append(energy)
+        if is_mixed:
+            div_list.append(sqrt(assemble(div(u.sub(0))**2 * dx)))
 
     # initialize VTK
-    visfile = VTKFile(f"vis/{vtkfile_name}.pvd", comm=Z.mesh().comm)
+    visfile = VTKFile(f"vis/{vtkfile_name}.pvd", comm=Z.mesh().comm,
+                      mode="w" if resumed is None else "a")
 
     # rename
     if is_mixed:
@@ -658,7 +685,8 @@ def timestepper_BDF2(get_data, Z, dx , ds, t0, T, dt, make_weak_form_BDF2, make_
         u.sub(0).assign(u_old.sub(0))
         u.sub(1).assign(u_old.sub(1))
 
-        visfile.write(u.sub(0), u.sub(1), time=t)
+        if resumed is None:
+            visfile.write(u.sub(0), u.sub(1), time=t)
     else:
         u.rename("temperature")
         u.assign(u_old)
@@ -839,6 +867,12 @@ def timestepper_BDF2(get_data, Z, dx , ds, t0, T, dt, make_weak_form_BDF2, make_
                 visfile.write(u.sub(0), u.sub(1), time=t)
             else:
                 visfile.write(u, time=t)
+
+        # -------- checkpoint --------
+        if checkpointer is not None and step < num_steps and checkpointer.after_step(step, t):
+            green(f"\nTime limit reached: checkpoint saved at step {step} of {num_steps}. "
+                  "Run again to continue.", spaced=True)
+            raise SystemExit(0)
 
     # ----------------------------------
     # Report done; find and return error
