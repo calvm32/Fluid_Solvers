@@ -607,10 +607,12 @@ def timestepper_BDF2(get_data, Z, dx , ds, t0, T, dt, make_weak_form_BDF2, make_
 
         omega_f = Function(Vpsi, name="vorticity")
 
+        # u = (psi_y, -psi_x)  =>  grad(psi) = (-v, u). Only the bottom wall is
+        # pinned (psi = 0); psi on the other boundaries follows from the flow.
         a_psi = inner(grad(psi_trial), grad(phi)) * dx
-        L_psi = omega_f * phi * dx
-
-        bcs_psi = DirichletBC(Vpsi, 0.0, "on_boundary")
+        v_psi = u_old.sub(0)
+        L_psi = inner(as_vector((-v_psi[1], v_psi[0])), grad(phi)) * dx
+        bcs_psi = DirichletBC(Vpsi, 0.0, 3)
 
         problem_psi = LinearVariationalProblem(a_psi, L_psi, psi, bcs=bcs_psi)
 
@@ -620,7 +622,7 @@ def timestepper_BDF2(get_data, Z, dx , ds, t0, T, dt, make_weak_form_BDF2, make_
                 "ksp_type": "cg",
                 "pc_type": "hypre",
                 "ksp_rtol": 1e-8,
-                "ksp_max_it": 50,
+                "ksp_max_it": 500,
             },
         )
 
