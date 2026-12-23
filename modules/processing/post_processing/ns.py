@@ -41,7 +41,7 @@ def plot_nse(data_path):
 
     plt.semilogy(all_time, div, "-o")
     plt.xlabel("time")
-    plt.ylabel("log(L2 of Divergence)")
+    plt.ylabel(r"$\|\nabla\cdot u\|_{L^2}$")
     plt.title("Divergence vs. Time")
     plt.grid(True)
     plt.tight_layout()
@@ -54,8 +54,8 @@ def plot_nse(data_path):
 
     plt.semilogy(all_time[10:], energy[10:], "-o")
     plt.xlabel("time")
-    plt.ylabel("log(L2 of Energy)")
-    plt.title("Energy vs. Time")
+    plt.ylabel(r"$\|u\|_{L^2}$  (energy = half its square)")
+    plt.title("Velocity norm vs. Time")
     plt.grid(True)
     plt.tight_layout()
     plt.savefig(out_dir / "energy.png", dpi=200)
@@ -67,8 +67,8 @@ def plot_nse(data_path):
 
     plt.semilogy(every_time, palinstrophy, "-o")
     plt.xlabel("time")
-    plt.ylabel("log(L2 of Palinstrophy)")
-    plt.title("Palinstrophy vs. Time")
+    plt.ylabel(r"$\|\nabla\omega\|_{L^2}$  (palinstrophy = half its square)")
+    plt.title("Vorticity gradient norm vs. Time")
     plt.grid(True)
     plt.tight_layout()
     plt.savefig(out_dir / "palinstrophy.png", dpi=200)
@@ -80,7 +80,7 @@ def plot_nse(data_path):
 
     plt.semilogy(every_time, stream_func, "-o")
     plt.xlabel("time")
-    plt.ylabel("log(L2 of Stream Function)")
+    plt.ylabel(r"$\|\psi\|_{L^2}$")
     plt.title("Stream Function vs. Time")
     plt.grid(True)
     plt.tight_layout()
@@ -93,8 +93,8 @@ def plot_nse(data_path):
 
     plt.semilogy(every_time, enstrophy, "-o")
     plt.xlabel("time")
-    plt.ylabel("log(L2 of Enstrophy)")
-    plt.title("Enstrophy vs. Time")
+    plt.ylabel(r"$\|\omega\|_{L^2}$  (enstrophy = half its square)")
+    plt.title("Vorticity norm vs. Time")
     plt.grid(True)
     plt.tight_layout()
     plt.savefig(out_dir / "enstrophy.png", dpi=200)
