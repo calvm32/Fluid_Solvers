@@ -1,7 +1,8 @@
 from firedrake import *
 
 def create_timestep_solver_CN(get_data, Z, dx , ds, u_old, u, make_weak_form, is_mixed, theta, gamma, Re,
-                           alpha, bcs=None, nullspace=None, solver_parameters=None, appctx=None, Umax=1, char_length=1):
+                           alpha, bcs=None, nullspace=None, solver_parameters=None, appctx=None, 
+                           Umax=1, char_length=1, nudge=None, mu_cda=0.0):
     """
     Prepare Crank-Nicolson theta-scheme for 
         - given solution u_old at time t 
@@ -9,6 +10,9 @@ def create_timestep_solver_CN(get_data, Z, dx , ds, u_old, u, make_weak_form, is
 
     Return a solve function taking (t, dt)
     """
+
+    # data assimilation arguments, only passed on when they are used
+    cda = {} if nudge is None else {"nudge": nudge, "mu_cda": mu_cda}
 
     # Initialize coefficients
     idt = Constant(0.0)
@@ -27,11 +31,11 @@ def create_timestep_solver_CN(get_data, Z, dx , ds, u_old, u, make_weak_form, is
         nu = Umax*char_length/Re
         if alpha == None:
             a, L = make_weak_form(
-                idt, f, f_old, g, g_old, u_old, dx, ds, theta, gamma, nu
+                idt, f, f_old, g, g_old, u_old, dx, ds, theta, gamma, nu, **cda
             )(u, TestFunction(Z))
         else: 
             a, L = make_weak_form(
-                idt, f, f_old, g, g_old, u_old, dx, ds, theta, gamma, nu, alpha
+                idt, f, f_old, g, g_old, u_old, dx, ds, theta, gamma, nu, alpha, **cda
             )(u, TestFunction(Z))
         F = a - L
         problem_var = NonlinearVariationalProblem(F, u, bcs=bcs)
@@ -96,7 +100,8 @@ def create_timestep_solver_CN(get_data, Z, dx , ds, u_old, u, make_weak_form, is
 
 
 def create_timestep_solver_BDF2(get_data, Z, dx , ds, u_older, u_old, u, make_weak_form, is_mixed, gamma, Re,
-                           alpha, bcs=None, nullspace=None, solver_parameters=None, appctx=None, Umax=1, char_length=1):
+                           alpha, bcs=None, nullspace=None, solver_parameters=None, appctx=None, 
+                           Umax=1, char_length=1, nudge=None, mu_cda=0.0):
     """
     Prepare BDF2 scheme for 
         - given solution u_old at time t 
@@ -104,6 +109,9 @@ def create_timestep_solver_BDF2(get_data, Z, dx , ds, u_older, u_old, u, make_we
 
     Return a solve function taking (t, dt)
     """
+
+    # data assimilation arguments, only passed on when they are used
+    cda = {} if nudge is None else {"nudge": nudge, "mu_cda": mu_cda}
 
     # Initialize coefficients
     idt = Constant(0.0)
@@ -122,11 +130,11 @@ def create_timestep_solver_BDF2(get_data, Z, dx , ds, u_older, u_old, u, make_we
         nu = Umax*char_length/Re
         if alpha == None:
             a, L = make_weak_form(
-                idt, f, f_old, g, g_old, u_older, u_old, dx, ds, gamma, nu
+                idt, f, f_old, g, g_old, u_older, u_old, dx, ds, gamma, nu, **cda
             )(u, TestFunction(Z))
         else: 
             a, L = make_weak_form(
-                idt, f, f_old, g, g_old, u_older, u_old, dx, ds, gamma, nu, alpha
+                idt, f, f_old, g, g_old, u_older, u_old, dx, ds, gamma, nu, alpha, **cda
             )(u, TestFunction(Z))
         F = a - L
         problem_var = NonlinearVariationalProblem(F, u, bcs=bcs)

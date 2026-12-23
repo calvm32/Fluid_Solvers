@@ -16,7 +16,7 @@ import matplotlib.pyplot as plt
 from modules.processing.post_processing.ns import plot_nse
 from modules.processing.checkpoint import load_mesh
 
-def main(save_dir):
+def main(save_dir, cda=False):
 
     comm = MPI.COMM_WORLD
     rank = comm.Get_rank()
@@ -224,6 +224,17 @@ def main(save_dir):
 
     Umax = mesh.comm.allreduce(u_mag.dat.data_ro.max(), op=MPI.MAX)
 
+    # data assimilation runs use their own time loop
+    if cda:
+        from modules.solvers_FEM.cda import timestepper_BDF2_CDA
+        timestepper_BDF2_CDA(get_data, Z, dx, ds, t0, T, dt,
+            make_weak_form_BDF2, make_weak_form_CN,
+            mu=cfg["mu"], H_obs=cfg["H_obs"], spinup=cfg["spinup"],
+            gamma=gamma, Re=Re, bcs=bcs, nullspace=nullspace,
+            solver_parameters=solver_parameters, appctx=appctx,
+            Umax=Umax, char_length=char_length, out_dir=save_dir)
+        return
+        
     # ----------
     # Run solver
     # ----------

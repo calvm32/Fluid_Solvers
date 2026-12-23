@@ -7,7 +7,7 @@ def voigt_inner(u, v, alpha):
 # BDF2 weak form
 # --------------
 
-def make_weak_form_BDF2(idt, f, f_old, g, g_old, U_older, U_old, dx, ds, gamma, nu, alpha, u_obs=None, mu_cda=0.0):
+def make_weak_form_BDF2(idt, f, f_old, g, g_old, U_older, U_old, dx, ds, gamma, nu, nudge=None, mu_cda=0.0):
     """
     BDF2 Navier-Stokes
     - Oseen linearization
@@ -70,9 +70,9 @@ def make_weak_form_BDF2(idt, f, f_old, g, g_old, U_older, U_old, dx, ds, gamma, 
             - nu * inner(g_bdf2, v) * ds
         )
 
-        # add CDA AOT term
-        if u_obs is not None and mu_cda > 0.0:
-            a += mu_cda * inner(u - u_obs, v) * dx
+        # CDA (AOT) nudging: nudge = I_H(u_ref) - I_H(w), see solvers_FEM/cda.py
+        if nudge is not None and mu_cda > 0.0:
+            L += mu_cda * inner(nudge, v) * dx
 
         return a, L
 
@@ -83,7 +83,7 @@ def make_weak_form_BDF2(idt, f, f_old, g, g_old, U_older, U_old, dx, ds, gamma, 
 # CN weak form
 # ------------
 
-def make_weak_form_CN(idt, f, f_old, g, g_old, U_old, dx, ds, theta, gamma, nu, alpha, u_obs=None, mu_cda=0.0):
+def make_weak_form_CN(idt, f, f_old, g, g_old, U_old, dx, ds, theta, gamma, nu, nudge=None, mu_cda=0.0):
     """
     Crank-Nicolson Navier-Stokes-Voigt
       -> Oseen linearization
@@ -144,9 +144,9 @@ def make_weak_form_CN(idt, f, f_old, g, g_old, U_old, dx, ds, theta, gamma, nu, 
         if gamma != 0:
             L -= (1 - theta) * gamma * inner(div(u_old), div(v)) * dx
 
-        # add CDA AOT term
-        if u_obs is not None and mu_cda > 0.0:
-            a += mu_cda * inner(u - u_obs, v) * dx
+        # CDA (AOT) nudging: nudge = I_H(u_ref) - I_H(w), see solvers_FEM/cda.py
+        if nudge is not None and mu_cda > 0.0:
+            L += mu_cda * inner(nudge, v) * dx
 
         return a, L
 
