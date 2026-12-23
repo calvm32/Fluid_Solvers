@@ -1,111 +1,69 @@
 import numpy as np
 from mpi4py import MPI
+from firedrake import FunctionSpace, TestFunction, assemble, dx
 
 
-class pdf_sampler_2d: 
-    def __init__(
-        self,
-        mesh,
-        nbins=100,
-        value_range=(-5, 5),
-        seed=None,
-    ):
+def nodal_weights(V):
+    """Area associated with each locally owned node of a (vector) CG space."""
+    Q = FunctionSpace(V.mesh(), "CG", V.ufl_element().degree())
+    w = assemble(TestFunction(Q)*dx).dat.data_ro.copy()
+    return np.maximum(w, 0.0)
+
+
+class pdf_sampler_2d:
+    """
+    Area-weighted, time-accumulated PDFs of velocity and vorticity.
+    Every node contributes with the area it represents, so locally refined
+    regions are not over-represented. Values outside the range are counted in
+    the normalisation, so clipped tails lower the total instead of hiding.
+    """
+
+    def __init__(self, mesh, V, nbins=200, vel_range=5.0, vort_range=50.0):
 
         self.comm = mesh.comm
-        self.rank = self.comm.rank
-        self.size = self.comm.size
+        self.vel_edges = np.linspace(-vel_range, vel_range, nbins + 1)
+        self.vort_edges = np.linspace(-vort_range, vort_range, nbins + 1)
 
-        self.nbins = nbins
-        self.value_range = value_range
+        self.weights = {V.ufl_element().degree(): nodal_weights(V)}
 
-        self.bin_edges = np.linspace(
-            value_range[0],
-            value_range[1],
-            nbins + 1
-        )
+        self.local = {k: np.zeros(nbins) for k in ("x", "y", "w")}
+        self.local_area = {k: 0.0 for k in ("x", "y", "w")}
+        self.total = None
 
-        # local accumulators
-        self.vel_x_hist = np.zeros(nbins, dtype=np.int64)
-        self.vel_y_hist = np.zeros(nbins, dtype=np.int64)
-        self.vort_hist  = np.zeros(nbins, dtype=np.int64)
+    def _add(self, key, vals, weights, edges):
+        self.local[key] += np.histogram(vals, bins=edges, weights=weights)[0]
+        self.local_area[key] += weights.sum()
 
-        self.rng = np.random.default_rng(
-            seed + self.rank if seed is not None else None
-        )
+    def _w(self, f):
+        deg = f.function_space().ufl_element().degree()
+        if deg not in self.weights:
+            self.weights[deg] = nodal_weights(f.function_space())
+        return self.weights[deg]
 
-        # global cached state (always valid)
-        self.global_vel_x = np.zeros(nbins, dtype=np.int64)
-        self.global_vel_y = np.zeros(nbins, dtype=np.int64)
-        self.global_vort  = np.zeros(nbins, dtype=np.int64)
+    def sample_velocity(self, u):
+        w, vals = self._w(u), u.dat.data_ro
+        self._add("x", vals[:, 0], w, self.vel_edges)
+        self._add("y", vals[:, 1], w, self.vel_edges)
 
-    # --------------
-    # local sampling
-    # --------------
-
-    def sample_velocity(self, u, nsamples=5000):
-
-        vals = u.dat.data_ro
-        ndofs = vals.shape[0]
-
-        if ndofs == 0:
-            return
-
-        n = min(nsamples, ndofs)
-
-        idx = self.rng.integers(0, ndofs, size=n)
-
-        sample = vals[idx]
-
-        hist_x, _ = np.histogram(sample[:, 0], bins=self.bin_edges)
-        hist_y, _ = np.histogram(sample[:, 1], bins=self.bin_edges)
-
-        self.vel_x_hist += hist_x
-        self.vel_y_hist += hist_y
-
-    def sample_vorticity(self, omega, nsamples=5000):
-
-        vals = omega.dat.data_ro
-        ndofs = vals.shape[0]
-
-        if ndofs == 0:
-            return
-
-        n = min(nsamples, ndofs)
-
-        idx = self.rng.integers(0, ndofs, size=n)
-
-        sample = vals[idx]
-
-        hist, _ = np.histogram(sample, bins=self.bin_edges)
-
-        self.vort_hist += hist
-
+    def sample_vorticity(self, omega):
+        self._add("w", omega.dat.data_ro, self._w(omega), self.vort_edges)
 
     def sync(self):
-
-        # reduce each field independently but safely
-        self.global_vel_x += self.comm.allreduce(self.vel_x_hist, op=MPI.SUM)
-        self.global_vel_y += self.comm.allreduce(self.vel_y_hist, op=MPI.SUM)
-        self.global_vort  += self.comm.allreduce(self.vort_hist,  op=MPI.SUM)
-
-        # reset local accumulators after sync
-        self.vel_x_hist.fill(0)
-        self.vel_y_hist.fill(0)
-        self.vort_hist.fill(0)
-
+        """Collective: must be called on every rank before finalize()."""
+        self.total = {
+            k: (self.comm.allreduce(self.local[k], op=MPI.SUM),
+                self.comm.allreduce(self.local_area[k], op=MPI.SUM))
+            for k in self.local
+        }
 
     def finalize(self):
+        """Densities per bin for velocity-x, velocity-y and vorticity."""
+        if self.total is None:
+            raise RuntimeError("call sync() on every rank first")
 
-        dx = self.bin_edges[1] - self.bin_edges[0]
+        def norm(key, edges):
+            hist, area = self.total[key]
+            return hist/(area*np.diff(edges)) if area > 0 else np.zeros_like(hist)
 
-        def norm(x):
-            s = np.sum(x)
-            if s == 0:
-                return np.zeros_like(x)
-            return x / (s * dx)
-
-        return (
-            norm(self.global_vel_x),
-            norm(self.global_vel_y),
-            norm(self.global_vort),
-        )
+        return (norm("x", self.vel_edges), norm("y", self.vel_edges),
+                norm("w", self.vort_edges))

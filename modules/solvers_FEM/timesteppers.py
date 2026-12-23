@@ -461,14 +461,14 @@ def timestepper_CN(get_data, Z, dx , ds, t0, T, dt, make_weak_form, theta, sampl
 
 
 def timestepper_BDF2(get_data, Z, dx , ds, t0, T, dt, make_weak_form_BDF2, make_weak_form_CN, sample_xmax, sample_ymax, sample_zmax=None, gamma=None, Re=None,
-                alpha=None, bcs=None, nullspace=None, solver_parameters=None, appctx=None, vtkfile_name="Soln", Umax=1, char_length=1, probes=[[6.2, 4, 0]]):
+                alpha=None, bcs=None, nullspace=None, solver_parameters=None, appctx=None, vtkfile_name="Soln", Umax=1, char_length=1, probes=[[6.2, 4, 0]], stats_start=None, sample_every=25):
     """
     BDF2 timestepper for velocity or velocity x pressure function spaces
     """
 
     num_steps = int(np.rint((T-t0)/dt))
     is_mixed = isinstance(Z.ufl_element(), MixedElement)
-    compute_every = 25
+    compute_every = sample_every
     probe_every = 1
     start_sampling = 1000 #10
     write_every = compute_every*20
@@ -476,6 +476,11 @@ def timestepper_BDF2(get_data, Z, dx , ds, t0, T, dt, make_weak_form_BDF2, make_
 
     if num_steps <= start_sampling:
         start_sampling = 0
+
+    # PDFs and structure functions only use t >= stats_start, so that the
+    # start-up transient can be left out. Time series are always recorded.
+    if stats_start is None:
+        stats_start = t0
 
     # --------
     # Tracking
@@ -524,15 +529,15 @@ def timestepper_BDF2(get_data, Z, dx , ds, t0, T, dt, make_weak_form_BDF2, make_
 
     cell = mesh.ufl_cell()
     dim = cell.topological_dimension() if callable(cell.topological_dimension) else cell.topological_dimension
-    if dim == 2:
-        pdfs = pdf_sampler_2d(mesh)
+    if dim == 2 and is_mixed:
+        pdfs = pdf_sampler_2d(mesh, Z.sub(0), vel_range=2.0*Umax, vort_range=40.0*Umax/char_length)
         struct_func = structure_funcs_2d(
             u_old.sub(0),
             mesh,
             r_max=0.25*min(sample_xmax,sample_ymax),
             nbins=30
         )
-    elif dim == 3:
+    elif dim == 3 and is_mixed:
         pdfs = pdf_sampler_3d(mesh)
         struct_func = structure_funcs_3d(
             u_old.sub(0),
@@ -752,10 +757,11 @@ def timestepper_BDF2(get_data, Z, dx , ds, t0, T, dt, make_weak_form_BDF2, make_
                         lst.append(np.nan)
 
                 # -------- compute stats!!! --------
-                pdfs.sample_velocity(u_old.sub(0))
-                pdfs.sample_vorticity(omega_f)
-                
-                struct_func.sample(nsamples=20000)
+                if t >= stats_start:
+                    pdfs.sample_velocity(u_old.sub(0))
+                    pdfs.sample_vorticity(omega_f)
+
+                    struct_func.sample(nsamples=20000)
                 
             # -------- error --------
             # get data at current time
@@ -780,7 +786,6 @@ def timestepper_BDF2(get_data, Z, dx , ds, t0, T, dt, make_weak_form_BDF2, make_
             values_at_probes.append(probe_sampler.sample(u.sub(0)))
 
         if (step % write_every == 0) and step > 0:
-            pdfs.sync()
             
             if mesh.comm.rank == 0 and is_mixed:
                 np.savez(
@@ -835,6 +840,8 @@ def timestepper_BDF2(get_data, Z, dx , ds, t0, T, dt, make_weak_form_BDF2, make_
     # synchronize for finalization process
     comm = mesh.comm
     comm.Barrier()
+    if is_mixed:
+        pdfs.sync()
 
     if mesh.comm.rank == 0 and is_mixed:
     
@@ -870,6 +877,8 @@ def timestepper_BDF2(get_data, Z, dx , ds, t0, T, dt, make_weak_form_BDF2, make_
             # rest of stats
             velocity_x=np.array(velocity_x_vals),
             velocity_y=np.array(velocity_y_vals),
+            velocity_edges=pdfs.vel_edges,
+            omega_edges=pdfs.vort_edges,
             omega=np.array(omega_vals),
             r_vals=np.array(r_vals),
             S2=np.array(S2),

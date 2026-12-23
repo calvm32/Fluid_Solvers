@@ -45,6 +45,8 @@ def main(save_dir):
     views = cfg["views"]
     char_length = cfg["char_length"]
     probes = cfg["probes"]
+    stats_start = cfg.get("stats_start")
+    sample_every = cfg.get("sample_every", 25)
 
     # Build appctx
     appctx = {
@@ -248,7 +250,8 @@ def main(save_dir):
                 bcs=bcs, nullspace=nullspace,
                 solver_parameters=solver_parameters,
                 appctx=appctx, vtkfile_name=vtkfile_name, 
-                Umax=Umax, char_length=char_length, probes=probes)
+                Umax=Umax, char_length=char_length, probes=probes,
+                stats_start=stats_start, sample_every=sample_every)
 
     comm.Barrier()
     if rank == 0:

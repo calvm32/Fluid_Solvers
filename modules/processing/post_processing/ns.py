@@ -104,23 +104,25 @@ def plot_nse(data_path):
     # PDFs
     # ----
 
-    plt.hist(velocity_x, bins=100, density=True)
+    plt.stairs(velocity_x, data["velocity_edges"])
+    plt.yscale("log")
     plt.title("Velocity-x Probability Density Function")
     plt.grid(True)
     plt.savefig(out_dir / "velx_pdf.png", dpi=200)
     plt.close()
 
-    plt.hist(velocity_y, bins=100, density=True)
+    plt.stairs(velocity_y, data["velocity_edges"])
+    plt.yscale("log")
     plt.title("Velocity-y Probability Density Function")
     plt.grid(True)
     plt.savefig(out_dir / "vely_pdf.png", dpi=200)
     plt.close()
 
-    plt.hist(omega, bins=100, density=True)
-    plt.title("Velocity-z Probability Density Function")
+    plt.stairs(omega, data["omega_edges"])
+    plt.yscale("log")
+    plt.title("Vorticity Probability Density Function")
     plt.grid(True)
     plt.savefig(out_dir / "omega_pdf.png", dpi=200)
-    plt.close()
 
     # ------------------
     # Structure function
