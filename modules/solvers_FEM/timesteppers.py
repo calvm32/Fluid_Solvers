@@ -11,6 +11,7 @@ from modules.processing.statistics.structure_funcs_2d import structure_funcs_2d
 from modules.processing.post_processing import *
 from modules.processing.statistics.MPI_energy_spectra_2d import MPI_energy_spectra_2d
 from modules.processing.statistics.FFT_energy_spectra_2d import FFT_energy_spectra_2d
+from modules.processing.statistics.probe_sampler import ProbeSampler
 
 def timestepper_CN(get_data, Z, dx , ds, t0, T, dt, make_weak_form, theta, sample_xmax, sample_ymax, sample_zmax=None, gamma=None, Re=None, alpha=None,
                 bcs=None, nullspace=None, solver_parameters=None, appctx=None, vtkfile_name="Soln", Umax=1, char_length=1, probes=[[6.2, 4, 0]]):
@@ -491,6 +492,7 @@ def timestepper_BDF2(get_data, Z, dx , ds, t0, T, dt, make_weak_form_BDF2, make_
     every_time_list = []
     all_time_list = []
     values_at_probes = []
+    probe_time_list = []
     cpu_time = 0
 
     if is_mixed:
@@ -584,35 +586,9 @@ def timestepper_BDF2(get_data, Z, dx , ds, t0, T, dt, make_weak_form_BDF2, make_
     # Probe DOF selection (MPI safe)
     # ------------------------------
 
-    # velocity function
-    u_vel = u.sub(0)
-    comm = mesh.comm
-
-    # mesh coordinates (nodal positions)
-    if hasattr(mesh, 'coordinates'):
-        coords = mesh.coordinates.dat.data_ro
-    elif hasattr(mesh, 'meshes'):
-        coords = mesh.meshes[0].coordinates.dat.data_ro
-    else:
-        raise AttributeError(f"Cannot extract coordinates from mesh of type {type(mesh)}").copy()  # shape (num_local_nodes, 2)
-
-    probe_dofs = []
-    for probe in probes:
-
-        target = np.asarray(probe[:dim])
-        local_distances = np.linalg.norm(coords - target, axis=1)
-
-        local_min_index = np.argmin(local_distances)
-        local_min_dist = local_distances[local_min_index]
-
-        global_min_dist = comm.allreduce(local_min_dist, op=MPI.MIN)
-
-        if np.isclose(local_min_dist, global_min_dist):
-            probe_dof = local_min_index
-        else:
-            probe_dof = -1
-
-        probe_dofs.append(probe_dof)
+    # evaluates the velocity at the probe coordinates themselves
+    if is_mixed:
+        probe_sampler = ProbeSampler(u.sub(0).function_space(), probes)
 
     # ---------------------
     # setup stream function
@@ -798,28 +774,10 @@ def timestepper_BDF2(get_data, Z, dx , ds, t0, T, dt, make_weak_form_BDF2, make_
 
                 u_error_list.append(sqrt(assemble(inner(u_exact - u, u_exact - u)*dx)))
 
-        if (step % probe_every == 1) and is_mixed:
-
-                # -------- energy spec probe --------
-                comm = u.sub(0).function_space().mesh().comm
-                local_val = np.zeros(2)
-
-                values = []
-                for probe_dof in probe_dofs:
-
-                    if probe_dof != -1:
-                        local_val[:] = u.sub(0).dat.data_ro[probe_dof]
-
-                    global_val = comm.allreduce(local_val, op=MPI.SUM)
-
-                    if dim == 2:
-                        ux, uy = global_val
-                        values.append([ux, uy])
-                    elif dim == 3:
-                        ux, uy, uz = global_val
-                        values.append([ux, uy, uz])
-
-                values_at_probes.append(values)
+        if (step % probe_every == 0) and is_mixed:
+            # -------- energy spec probe --------
+            probe_time_list.append(t)
+            values_at_probes.append(probe_sampler.sample(u.sub(0)))
 
         if (step % write_every == 0) and step > 0:
             pdfs.sync()
@@ -844,6 +802,7 @@ def timestepper_BDF2(get_data, Z, dx , ds, t0, T, dt, make_weak_form_BDF2, make_
 
                     # probe
                     probes=np.array(probes),
+                    probe_time=np.array(probe_time_list),
                     values_at_probes=np.array(values_at_probes)
                 )
 
@@ -905,6 +864,7 @@ def timestepper_BDF2(get_data, Z, dx , ds, t0, T, dt, make_weak_form_BDF2, make_
 
             # probe
             probes=np.array(probes),
+            probe_time=np.array(probe_time_list),
             values_at_probes=np.array(values_at_probes),
 
             # rest of stats
