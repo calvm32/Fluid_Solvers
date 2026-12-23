@@ -605,7 +605,15 @@ def timestepper_BDF2(get_data, Z, dx , ds, t0, T, dt, make_weak_form_BDF2, make_
         phi = TestFunction(Vpsi)
         psi_trial = TrialFunction(Vpsi)
 
-        omega_f = Function(Vpsi, name="vorticity")
+        # L2 projection of curl(u); same degree as the velocity so that
+        # grad(omega) (palinstrophy) converges
+        Vom = FunctionSpace(mesh, "CG", Z.sub(0).ufl_element().degree())
+        omega_f = Function(Vom, name="vorticity")
+        om_trial, om_test = TrialFunction(Vom), TestFunction(Vom)
+        solver_omega = LinearVariationalSolver(
+            LinearVariationalProblem(om_trial*om_test*dx, curl(u_old.sub(0))*om_test*dx, omega_f),
+            solver_parameters={"ksp_type": "cg", "pc_type": "jacobi", "ksp_rtol": 1e-10},
+        )
 
         # u = (psi_y, -psi_x)  =>  grad(psi) = (-v, u). Only the bottom wall is
         # pinned (psi = 0); psi on the other boundaries follows from the flow.
@@ -706,8 +714,7 @@ def timestepper_BDF2(get_data, Z, dx , ds, t0, T, dt, make_weak_form_BDF2, make_
             if is_mixed:
 
                 # -------- vorticity = curl(v) --------
-                omega = curl(u_old.sub(0))
-                omega_f.interpolate(omega)
+                solver_omega.solve()
 
                 # -------- stream --------
                 solver_psi.solve()
@@ -717,7 +724,7 @@ def timestepper_BDF2(get_data, Z, dx , ds, t0, T, dt, make_weak_form_BDF2, make_
                 palinstrophy_list.append(sqrt(assemble(inner(grad(omega_f), grad(omega_f)) * dx)))
 
                 # -------- enstrophy --------
-                enstrophy_list.append(sqrt(assemble(inner(omega_f, omega_f) * dx)))
+                enstrophy_list.append(sqrt(assemble(curl(u_old.sub(0))**2 * dx)))
                 
                 # -------- force coefficients --------
                 if have_interior_body:
