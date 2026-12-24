@@ -1,0 +1,22 @@
+t0: 0.0             # initial time
+T: 5.0              # final time
+dt: 0.001           # time-step
+Re: 600.0           # Reynold's num: 1/viscostiy
+G: 0.0              # initial pressure gauge
+P: -1.0             # pressure strength (P*x + G)
+alphas: [0.01, 0.02, 0.04, 0.08]  # one NSV flow per value, all compared with one NSE flow
+gamma: 0.0          # grad-div stabilization constant
+
+elements: "SV"      # valid:  "SV" (Scott Vogelius - requires barycentric refinement) or 
+                    #         "TH" (Taylor Hood)
+views: "None"       # valid:  "Full" for debugging by viewing ALL solver parameters, 
+                    #         "Some" for debugging by monitoring subprocesses like KSP, 
+                    #         "None" for no debugging
+
+char_length: 1.0    # characteristic length: use for bluff bodies, airfoils, etc.
+sample_every: 25    # steps between samples of the difference
+
+# read by the shared set-up, not used by comparison runs
+theta: 0.5
+solver: "BDF2"
+probes: []

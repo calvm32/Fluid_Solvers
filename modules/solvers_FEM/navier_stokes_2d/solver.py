@@ -16,7 +16,7 @@ import matplotlib.pyplot as plt
 from modules.processing.post_processing.ns import plot_nse
 from modules.processing.checkpoint import load_mesh
 
-def main(save_dir, cda=False):
+def main(save_dir, cda=False, compare=False):
 
     comm = MPI.COMM_WORLD
     rank = comm.Get_rank()
@@ -232,6 +232,15 @@ def main(save_dir, cda=False):
             gamma=gamma, Re=Re, bcs=bcs, nullspace=nullspace,
             solver_parameters=solver_parameters, appctx=appctx,
             Umax=Umax, char_length=char_length, out_dir=save_dir)
+        return
+
+    # comparison runs advance NSE and several NSV flows side by side
+    if compare:
+        from modules.solvers_FEM.compare_2d.solver import compare_alphas
+        compare_alphas(get_data, Z, dx, ds, t0, T, dt, cfg["alphas"], gamma, Re,
+            sample_every=sample_every, out_dir=save_dir,
+            bcs=bcs, nullspace=nullspace, solver_parameters=solver_parameters,
+            appctx=appctx, Umax=Umax, char_length=char_length)
         return
 
     # ----------

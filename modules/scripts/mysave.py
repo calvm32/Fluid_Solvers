@@ -150,7 +150,7 @@ class TemplateResolver:
             raise ValueError("CDA (currently) invalid for comparing NSE and NSV")
         else:
             return {
-            "user_settings": f"{TemplateResolver.BASE}/user_settings/nsv_FEM_{cfg.elements.upper()}.yaml",
+            "user_settings": f"{TemplateResolver.BASE}/user_settings/compare_FEM_{cfg.elements.upper()}.yaml",
             "solver": f"{TemplateResolver.BASE}/solver_parameters/nse_2d_FEM_{cfg.elements.upper()}.yaml",
             "ufl": f"{TemplateResolver.BASE}/user_expr/nse_FEM.yaml",
             "solver_path": "modules.solvers_FEM.compare_2d.solver",
