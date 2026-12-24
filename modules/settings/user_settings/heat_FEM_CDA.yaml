@@ -1,10 +1,10 @@
 t0: 0.0           # initial time
 T: 1.0            # final time
-dt: 0.1           # timestepping length
+dt: 0.01          # timestepping length
 theta: 0.5        # theta constant
 N: 10             # mesh resolution
 mu: 10.0            # CDA nudging strength; needs mu*dt < 0.5
-H_obs: 1.0          # CDA observation spacing: averages over boxes of this side
+H_obs: 0.25         # CDA observation spacing: averages over boxes of this side
 spinup: 0.0         # time the reference flow runs before nudging starts
 
 solver: "BDF2"      # valid:  "BDF2" (Backward Differentiation) or 

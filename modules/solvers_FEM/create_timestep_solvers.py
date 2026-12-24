@@ -49,7 +49,7 @@ def create_timestep_solver_CN(get_data, Z, dx , ds, u_old, u, make_weak_form, is
         )
     else:
         a, L = make_weak_form(
-            idt, f, f_old, g, g_old, u_old, dx, ds, theta, gamma
+            idt, f, f_old, g, g_old, u_old, dx, ds, theta, gamma, **extra
         )(u_trial, TestFunction(Z))
         problem_var = LinearVariationalProblem(a, L, u, bcs)
         solver = LinearVariationalSolver(
@@ -138,7 +138,7 @@ def create_timestep_solver_BDF2(get_data, Z, dx , ds, u_older, u_old, u, make_we
         )
     else:
         a, L = make_weak_form(
-            idt, f, f_old, g, g_old, u_older, u_old, dx, ds, gamma
+            idt, f, f_old, g, g_old, u_older, u_old, dx, ds, gamma, **cda
         )(u_trial, TestFunction(Z))
         problem_var = LinearVariationalProblem(a, L, u, bcs)
         solver = LinearVariationalSolver(

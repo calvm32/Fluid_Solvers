@@ -16,7 +16,7 @@ views: "None"       # valid:  "Full" for debugging by viewing ALL solver paramet
 char_length: 1.0    # characteristic length: use for bluff bodies, airfoils, etc.
 sample_every: 25    # steps between samples of the difference
 
-# read by the shared set-up, not used by comparison runs
-theta: 0.5
-solver: "BDF2"
-probes: []
+solver: "BDF2"      # valid:  "BDF2" or "CN" (Crank-Nicolson)
+theta: 0.5          # theta constant, for Crank-Nicolson
+
+probes: []          # not used by comparison runs

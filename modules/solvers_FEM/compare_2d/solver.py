@@ -12,9 +12,10 @@ from modules.solvers_FEM.navier_stokes_2d import make_weak_form as nse
 from modules.solvers_FEM.navier_stokes_voigt_2d import make_weak_form as nsv
 
 
-def compare_alphas(get_data, Z, dx, ds, t0, T, dt, alphas, gamma, Re, sample_every=25, out_dir=".", **kwargs):
+def compare_alphas(get_data, Z, dx, ds, t0, T, dt, alphas, gamma, Re, theta=None, sample_every=25, out_dir=".", **kwargs):
     """
-    Relative L2 difference of velocity and vorticity between NSE and NSV, for each alpha.
+    Relative L2 difference of velocity and vorticity between NSE and NSV, for each alpha,
+    with BDF2 (theta=None) or Crank-Nicolson (theta given).
     kwargs go to the time-step solvers (bcs, nullspace, solver_parameters, appctx, Umax, char_length).
     """
     alphas = np.sort(np.array(alphas, dtype=float))
@@ -23,18 +24,16 @@ def compare_alphas(get_data, Z, dx, ds, t0, T, dt, alphas, gamma, Re, sample_eve
 
     nse_forms = (nse.make_weak_form_BDF2, nse.make_weak_form_CN)
     nsv_forms = (nsv.make_weak_form_BDF2, nsv.make_weak_form_CN)
-    reference = Flow(Z, dx, ds, get_data, nse_forms, (gamma, Re, None, kwargs))
-    flows = [Flow(Z, dx, ds, get_data, nsv_forms, (gamma, Re, a, kwargs)) for a in alphas]
+    reference = Flow(Z, dx, ds, get_data, nse_forms, (gamma, Re, None, kwargs), theta=theta)
+    flows = [Flow(Z, dx, ds, get_data, nsv_forms, (gamma, Re, a, kwargs), theta=theta) for a in alphas]
 
-    data = get_data(t0)
     for flow in [reference] + flows:
-        flow.u_old.sub(0).interpolate(data["ufl_v0"])
-        flow.u_old.sub(1).interpolate(data["ufl_p0"])
+        flow.set_initial(get_data(t0))
 
     # the forms are built once, and assembled again at every sample
-    u = reference.u_old.sub(0)
+    u = reference.velocity
     sizes = inner(u, u)*dx, curl(u)**2*dx
-    differences = [(inner(w.u_old.sub(0) - u, w.u_old.sub(0) - u)*dx, curl(w.u_old.sub(0) - u)**2*dx)
+    differences = [(inner(w.velocity - u, w.velocity - u)*dx, curl(w.velocity - u)**2*dx)
                    for w in flows]
 
     times, velocity, vorticity = [], [], []

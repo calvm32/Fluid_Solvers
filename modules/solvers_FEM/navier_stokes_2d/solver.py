@@ -238,6 +238,7 @@ def main(save_dir, cda=False, compare=False):
     if compare:
         from modules.solvers_FEM.compare_2d.solver import compare_alphas
         compare_alphas(get_data, Z, dx, ds, t0, T, dt, cfg["alphas"], gamma, Re,
+            theta=theta if solver == "CN" else None,
             sample_every=sample_every, out_dir=save_dir,
             bcs=bcs, nullspace=nullspace, solver_parameters=solver_parameters,
             appctx=appctx, Umax=Umax, char_length=char_length)
