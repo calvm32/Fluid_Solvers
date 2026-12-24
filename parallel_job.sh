@@ -19,11 +19,11 @@ set -e
 PROJECT_DIR=$HOME/projects/Navier_Stokes_Voigt
 
 # set up run
-RUN_NAME=test_run
-PROBLEM=nsv2_FEM
-ELEMENTS=sv # th or sv (ONLY IF ns OR nsv FEM)
+RUN_NAME=test_run   # folder in solutions/; submit the job again with the same name to resume it
+PROBLEM=nsv2-fem
+ELEMENTS=sv # th or sv (ONLY IF nse2, nsv2 OR comp2 FEM)
 MMS=no # yes or no
-MESH=fine_bluff_body_chord1.msh
+MESH=bluff_body_chord1_h0.1_bary.msh
 
 # override .yaml settings
 SETS=(
@@ -37,9 +37,6 @@ LIST_SETTINGS=no # yes or no
 # -----------------
 # ENVIRONMENT SETUP
 # -----------------
-
-TIMESTAMP=$(date +"%Y%m%d_%H%M%S")
-RUN_NAME="test_run_${TIMESTAMP}"
 
 IMAGE=$PROJECT_DIR/firedrake_2025.10.4.sif
 SOLUTIONS_DIR=$PROJECT_DIR/solutions
@@ -79,8 +76,7 @@ if [ ! -d "$RUN_DIR" ]; then
         --problem $PROBLEM"
 
     # FEM NS/NSV problems require element choice
-    if [[ "$PROBLEM" == *"FEM"* ]] && \
-       [[ "$PROBLEM" == ns2_* || "$PROBLEM" == nsv2_* ]]; then
+    if [[ "$PROBLEM" == nse2-fem || "$PROBLEM" == nsv2-fem || "$PROBLEM" == comp2-fem ]]; then
         CREATE_CMD="$CREATE_CMD --elements $ELEMENTS"
     fi
 
@@ -135,9 +131,6 @@ fi
 # --------------
 
 cd "$RUN_DIR" || exit 1
-
-# Clear any corrupted PyOP2 cache in your home directory
-rm -rf ~/.cache/pyop2
 
 # Define a unique, node-local cache directory using the Slurm Job ID
 export PYOP2_CACHE_DIR=/tmp/pyop2_cache_${SLURM_JOB_ID}

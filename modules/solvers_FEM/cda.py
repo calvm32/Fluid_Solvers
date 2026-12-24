@@ -14,12 +14,12 @@ the reference initial condition or any scale finer than H.
 import time
 from pathlib import Path
 
-import matplotlib.pyplot as plt
 import numpy as np
 from firedrake import *
 from mpi4py import MPI
 
 from .flow import Flow
+from modules.processing.post_processing.cda import plot_cda
 from modules.processing.printoff import green, iter_info_verbose, text
 
 
@@ -126,15 +126,7 @@ def timestepper_CDA(get_data, Z, dx, ds, t0, T, dt, make_weak_form_BDF2, make_we
 
     save()
     if mesh.comm.rank == 0:
-        (out_dir / "plots").mkdir(exist_ok=True)
-        plt.semilogy(times, rel_errors)
-        plt.xlabel("time")
-        plt.ylabel(r"$\|u_{ref}-w\|_{L^2} / \|u_{ref}\|_{L^2}$")
-        plt.title(f"Data assimilation error, mu = {mu:g}, H = {H_obs:g}")
-        plt.grid(True)
-        plt.tight_layout()
-        plt.savefig(out_dir / "plots" / "cda_error.png", dpi=200)
-        plt.close()
+        plot_cda(times, rel_errors, mu, H_obs, out_dir / "plots")
 
     green(f"\nCompleted after {(time.perf_counter() - start)/60} minutes", spaced=True)
     return times, rel_errors

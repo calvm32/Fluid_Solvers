@@ -2,10 +2,10 @@ import sys
 import time
 from pathlib import Path
 
-import matplotlib.pyplot as plt
 import numpy as np
 from firedrake import *
 
+from modules.processing.post_processing.compare import plot_comparison
 from modules.processing.printoff import green, iter_info_verbose, text
 from modules.solvers_FEM.flow import Flow
 from modules.solvers_FEM.navier_stokes_2d import make_weak_form as nse
@@ -61,33 +61,6 @@ def compare_alphas(get_data, Z, dx, ds, t0, T, dt, alphas, gamma, Re, theta=None
         plot_comparison(times, alphas, velocity, vorticity, out_dir / "plots")
     green(f"\nCompleted after {(time.perf_counter() - start)/60} minutes", spaced=True)
     return times, alphas, velocity, vorticity
-
-
-def plot_comparison(times, alphas, velocity, vorticity, plot_dir):
-    plot_dir.mkdir(exist_ok=True)
-
-    for i, a in enumerate(alphas):
-        plt.semilogy(times, velocity[:, i], label=rf"$\alpha$ = {a:g}")
-    plt.xlabel("time")
-    plt.ylabel(r"$\|u_\alpha - u\|_{L^2} / \|u\|_{L^2}$")
-    plt.title("Difference between NSV and NSE over time")
-    plt.legend()
-    plt.grid(True)
-    plt.tight_layout()
-    plt.savefig(plot_dir / "compare_time.png", dpi=200)
-    plt.close()
-
-    for values, name in ((velocity[-1], "velocity"), (vorticity[-1], "vorticity")):
-        slope = np.polyfit(np.log(alphas), np.log(values), 1)[0]
-        plt.loglog(alphas, values, "-o", label=f"{name}, slope {slope:.2f}")
-    plt.xlabel(r"$\alpha$")
-    plt.ylabel(r"relative $L^2$ difference from NSE")
-    plt.title(f"Difference between NSV and NSE at t = {times[-1]:g}")
-    plt.legend()
-    plt.grid(True, which="both")
-    plt.tight_layout()
-    plt.savefig(plot_dir / "compare_alpha.png", dpi=200)
-    plt.close()
 
 
 if __name__ == "__main__":

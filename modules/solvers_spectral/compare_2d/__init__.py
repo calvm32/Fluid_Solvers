@@ -1,5 +1,1 @@
-"""
-Comparing the incompressible 2D NSE and NSV equations
-"""
-
-from .solver import *
+"""Compares 2D Navier-Stokes with Navier-Stokes-Voigt, for several alpha, on a periodic box."""

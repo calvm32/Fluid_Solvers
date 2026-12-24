@@ -1,0 +1,20 @@
+name: Tests
+
+on: [push, pull_request]
+
+jobs:
+  without_firedrake:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e . pytest
+      - name: Settings and spectral solvers
+        run: python3 -m pytest unit_tests/test_config.py unit_tests/test_spectral.py
+      - name: One short run from start to finish
+        run: |
+          mysave demo --problem nse2-spec --set user_settings.T=5
+          myrun demo
+          test -s demo/plots/energy_spectrum.png

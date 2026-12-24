@@ -1,0 +1,16 @@
+t0: 0.0             # initial time
+T: 1.0              # final time
+dt: 0.01            # time-step
+theta: 0.5          # theta constant, for Crank-Nicolson
+mu: 10.0            # CDA nudging strength; needs mu*dt < 0.5
+H_obs: 0.25         # CDA observation spacing: averages over boxes of this side
+spinup: 0.0         # time the reference flow runs before nudging starts
+
+L: 40.0             # length of the periodic box
+H: 10.0             # height of the periodic box
+Nx: 200             # grid points in x
+Ny: 50              # grid points in y
+
+solver: "RK4"       # valid:  "RK4" (Runge-Kutta 4 with integrating factor, most accurate),
+                    #         "BDF2" (Backward Differentiation) or
+                    #         "CN" (Crank-Nicolson)
