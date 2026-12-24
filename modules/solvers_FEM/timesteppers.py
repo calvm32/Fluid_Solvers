@@ -155,6 +155,8 @@ def _time_loop(get_data, Z, dx , ds, t0, T, dt, make_weak_form_BDF2, make_weak_f
                                            theta, gamma, Re, alpha, u_older=older, **common)
 
     # e_x and e_y on the body, zero at all other nodes (used for the forces)
+    if is_mixed and have_interior_body:
+        ext_x, ext_y = Function(Z.sub(0).collapse()), Function(Z.sub(0).collapse())
         DirichletBC(ext_x.function_space(), Constant((1.0, 0.0)), 6).apply(ext_x)
         DirichletBC(ext_y.function_space(), Constant((0.0, 1.0)), 6).apply(ext_y)
 

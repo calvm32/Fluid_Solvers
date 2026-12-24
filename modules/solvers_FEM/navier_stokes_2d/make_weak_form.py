@@ -4,7 +4,7 @@ from firedrake import *
 # BDF2 weak form
 # --------------
 
-def make_weak_form_BDF2(idt, f, f_old, g, g_old, U_older, U_old, dx, ds, gamma, nu, nudge=None, mu_cda=0.0):
+def make_weak_form_BDF2(idt, f, f_old, g, g_old, U_older, U_old, dx, ds, gamma, nu, alpha, nudge=None, mu_cda=0.0):
     """
     BDF2 Navier-Stokes
     - Oseen linearization

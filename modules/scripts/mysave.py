@@ -295,7 +295,7 @@ def apply_overrides(save_path, overrides):
 
         changes.append((file_name, key, old_value, value))
 
-    if changes is not []:
+    if changes:
         print("\nApplied overrides:")
 
     def fmt(v):

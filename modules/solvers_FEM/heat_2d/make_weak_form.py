@@ -4,7 +4,7 @@ from firedrake import *
 # BDF2 Weak form
 # --------------
 
-def make_weak_form_BDF2(idt, f, f_old, g, g_old, U_older, U_old, dx, ds, gamma, nu, nudge=None, mu_cda=0.0, U_older=None):
+def make_weak_form_BDF2(idt, f, f_old, g, g_old, u_older, u_old, dx, ds, gamma=0.0, Re=1.0, nudge=None, mu_cda=0.0):
     """
     Bilinear and linear forms for heat equation
       -> BDF2 time-stepping
@@ -42,7 +42,7 @@ def make_weak_form_BDF2(idt, f, f_old, g, g_old, U_older, U_old, dx, ds, gamma, 
 # CN Weak form
 # ------------
 
-def make_weak_form_CN(idt, f, f_old, g, g_old, U_old, dx, ds, theta, gamma, nu, nudge=None, mu_cda=0.0, U_older=None):
+def make_weak_form_CN(idt, f, f_old, g, g_old, u_old, dx, ds, theta, gamma=0.0, Re=1.0, nudge=None, mu_cda=0.0):
     """
     Bilinear and linear forms for heat equation
       -> Crank-Nicolson

@@ -123,6 +123,7 @@ def plot_nse(data_path):
     plt.title("Vorticity Probability Density Function")
     plt.grid(True)
     plt.savefig(out_dir / "omega_pdf.png", dpi=200)
+    plt.close()
 
     # ------------------
     # Structure function
@@ -198,3 +199,6 @@ def plot_nse(data_path):
             plt.title(f"Streamwise spectrum at ({probes[i][0]:g}, {probes[i][1]:g})")
             plt.legend()
             plt.grid(True)
+            plt.tight_layout()
+            plt.savefig(out_dir / f"spectrum_probe{i}.png", dpi=200)
+            plt.close()
