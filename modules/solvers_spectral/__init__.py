@@ -1,15 +1,10 @@
 """
-solvers package: provides spectral time-stepping and solving for PDEs
-We perform Runga-Kutta timestepping
+Fourier spectral solvers on a periodic box. They take the same options and write the same files
+as the FEM solvers, need only NumPy and Matplotlib, and run on one process.
 
----
-
-Modules: timestepper_RK.py:  BDF2 time-step solver
-
+    grid.py          transforms, derivatives, norms
+    flow.py          one time step with RK4, BDF2 or CN
+    timesteppers.py  the time loop: statistics, output, checkpoints
+    cda.py           data assimilation
+    */make_rhs.py    the equations; a new equation only needs one of these
 """
-
-# individual files to use in solvers
-from .timesteppers import timestepper_RK4
-from .timesteppers import timestepper_compare_RK4
-from .timesteppers import timestepper_intfactor_RK4
-from .timesteppers import timestepper_intfactor_compare_RK4

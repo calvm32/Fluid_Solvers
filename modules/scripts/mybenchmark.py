@@ -14,8 +14,8 @@ def build_parser():
     # mysave identical arguments
     # ---------------------------
     parser.add_argument("--problem", required=True, 
-                        choices=["h2-fem", "h3-fem", "nse2-fem", "nsv2-fem", "comp2-fem", 
-                                 "h2-spec", "nse2-spec", "nsv2-spec", "comp-spec"], 
+                        choices=["h2-fem", "nse2-fem", "nsv2-fem", "comp2-fem", 
+                                 "h2-spec", "nse2-spec", "nsv2-spec", "comp2-spec"], 
                         help="Problem type")
     
     parser.add_argument("--mms", action="store_true", 
@@ -89,8 +89,9 @@ def main():
         mysave_cmd.extend(["--set", s])
         
     # Append the benchmarking overrides (these will execute last)
+    if args.problem.startswith("nsv"):   # only NSV has an alpha setting
+        mysave_cmd.extend(["--set", f"user_settings.alpha={args.alpha}"])
     mysave_cmd.extend([
-        "--set", f"user_settings.alpha={args.alpha}",
         "--set", f"user_settings.dt={args.dt}",
         "--set", f"user_settings.T={test_T}"
     ])
@@ -105,7 +106,9 @@ def main():
     print("\nExecuting solver...")
     
     # Construct the myrun command
-    myrun_cmd = ["myrun", "--np", str(args.cores), dir_name]
+    myrun_cmd = ["myrun", dir_name]
+    if args.problem.endswith("-fem"):       # the spectral solvers use one process
+        myrun_cmd += ["--np", str(args.cores)]
     
     extracted_minutes = None
     

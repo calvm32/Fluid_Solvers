@@ -41,12 +41,12 @@ class TemplateResolver:
             return TemplateResolver._resolve_compare_2d_FEM(cfg)
 
         # 2D Spectral
-        if cfg.problem == "h2_spec":
-            return TemplateResolver._resolve_heat_2d_spec(cfg)
+        if cfg.problem == "h2-spec":
+            return TemplateResolver._resolve_spec(cfg, "heat", "heat_2d")
         elif cfg.problem == "nse2-spec":
-            return TemplateResolver._resolve_nse_2d_spec(cfg)
+            return TemplateResolver._resolve_spec(cfg, "nse", "navier_stokes_2d")
         elif cfg.problem == "nsv2-spec":
-            return TemplateResolver._resolve_nsv_2d_spec(cfg)
+            return TemplateResolver._resolve_spec(cfg, "nsv", "navier_stokes_voigt_2d")
         elif cfg.problem == "comp2-spec":
             return TemplateResolver._resolve_compare_2d_spec(cfg)
 
@@ -161,65 +161,18 @@ class TemplateResolver:
     # --------------------
 
     @staticmethod
-    def _resolve_heat_2d_spec(cfg: RunConfig):
+    def _resolve_spec(cfg: RunConfig, name: str, folder: str):
 
-        if cfg.cda:
-            raise ValueError("CDA (currently) invalid for spectral methods")
-        elif cfg.mms:
-            return {
-                "user_settings": f"{TemplateResolver.BASE}/user_settings/heat_spec.yaml",
-                "solver": f"{TemplateResolver.BASE}/solver_parameters/any_spec.yaml",
-                "ufl": f"{TemplateResolver.BASE}/user_expr/heat_spec_MMS.yaml",
-                "solver_path": "modules.solvers_spectral.heat_2d.solver_MMS",
-            }
-        else:
-            return {
-            "user_settings": f"{TemplateResolver.BASE}/user_settings/heat_spec.yaml",
+        if cfg.mms and cfg.cda:
+            raise ValueError("Cannot run MMS and CDA concurrently. Pick one or the other.")
+
+        kind = "_MMS" if cfg.mms else "_CDA" if cfg.cda else ""
+        return {
+            "user_settings": f"{TemplateResolver.BASE}/user_settings/{name}_spec{kind}.yaml",
             "solver": f"{TemplateResolver.BASE}/solver_parameters/any_spec.yaml",
-            "ufl": f"{TemplateResolver.BASE}/user_expr/heat_spec.yaml",
-            "solver_path": "modules.solvers_spectral.heat_2d.solver",
+            "ufl": f"{TemplateResolver.BASE}/user_expr/{name}_spec{'_MMS' if cfg.mms else ''}.yaml",
+            "solver_path": f"modules.solvers_spectral.{folder}.solver{kind}",
         }
-
-
-    @staticmethod
-    def _resolve_nse_2d_spec(cfg: RunConfig):
-
-        if cfg.cda:
-            raise ValueError("CDA (currently) invalid for spectral methods")
-        elif cfg.mms:
-            return {
-                "user_settings": f"{TemplateResolver.BASE}/user_settings/nse_spec.yaml",
-                "solver": f"{TemplateResolver.BASE}/solver_parameters/any_spec.yaml",
-                "ufl": f"{TemplateResolver.BASE}/user_expr/nse_spec_MMS.yaml",
-                "solver_path": "modules.solvers_spectral.navier_stokes_2d.solver_MMS",
-            }
-        else:
-            return {
-                "user_settings": f"{TemplateResolver.BASE}/user_settings/nse_spec.yaml",
-                "solver": f"{TemplateResolver.BASE}/solver_parameters/any_spec.yaml",
-                "ufl": f"{TemplateResolver.BASE}/user_expr/nse_spec.yaml",
-                "solver_path": "modules.solvers_spectral.navier_stokes_2d.solver",
-            }
-
-    @staticmethod
-    def _resolve_nsv_2d_spec(cfg: RunConfig):
-
-        if cfg.cda:
-            raise ValueError("CDA (currently) invalid for spectral methods")
-        elif cfg.mms:
-            return {
-                "user_settings": f"{TemplateResolver.BASE}/user_settings/nsv_spec.yaml",
-                "solver": f"{TemplateResolver.BASE}/solver_parameters/any_spec.yaml",
-                "ufl": f"{TemplateResolver.BASE}/user_expr/nsv_spec_MMS.yaml",
-                "solver_path": "modules.solvers_spectral.navier_stokes_voigt_2d.solver_MMS",
-            }
-        else:
-            return {
-                "user_settings": f"{TemplateResolver.BASE}/user_settings/nsv_spec.yaml",
-                "solver": f"{TemplateResolver.BASE}/solver_parameters/any_spec.yaml",
-                "ufl": f"{TemplateResolver.BASE}/user_expr/nsv_spec.yaml",
-                "solver_path": "modules.solvers_spectral.navier_stokes_voigt_2d.solver",
-            }
 
     @staticmethod
     def _resolve_compare_2d_spec(cfg: RunConfig):
@@ -230,7 +183,7 @@ class TemplateResolver:
             raise ValueError("CDA invalid for comparing NSE and NSV")
         else:
             return {
-                "user_settings": f"{TemplateResolver.BASE}/user_settings/nsv_spec.yaml",
+                "user_settings": f"{TemplateResolver.BASE}/user_settings/compare_spec.yaml",
                 "solver": f"{TemplateResolver.BASE}/solver_parameters/any_spec.yaml",
                 "ufl": f"{TemplateResolver.BASE}/user_expr/nse_spec.yaml",
                 "solver_path": "modules.solvers_spectral.compare_2d.solver",
@@ -378,7 +331,7 @@ def build_parser():
         "--problem",
         required=True,
         choices=["h2-fem", "nse2-fem", "nsv2-fem", "comp2-fem",
-                 "h2-spec", "nse2-spec", "nsv2-spec", "comp-spec"],
+                 "h2-spec", "nse2-spec", "nsv2-spec", "comp2-spec"],
         help="Problem type"
     )
 

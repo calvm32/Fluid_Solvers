@@ -1,0 +1,17 @@
+t0: 0.0             # initial time
+T: 1.0              # final time
+dt: 0.0125          # time-step
+Re: 600.0           # Reynold's num: nu = Umax*char_length/Re, as in the FEM solvers
+theta: 0.5          # theta constant, for Crank-Nicolson
+
+L: 40.0             # length of the periodic box
+H: 10.0             # height of the periodic box
+Nx: 128             # grid points in x (convergence tests also use 1/2, 1/4 and 1/8 of them)
+Ny: 32              # grid points in y
+
+solver: "RK4"       # valid:  "RK4" (Runge-Kutta 4 with integrating factor, most accurate),
+                    #         "BDF2" (Backward Differentiation) or
+                    #         "CN" (Crank-Nicolson)
+
+char_length: 1.0    # characteristic length
+Umax: 1.0           # velocity scale; null takes the largest initial speed

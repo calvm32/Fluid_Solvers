@@ -1,8 +1,1 @@
-"""
-Solver for the incompressible Navier-Stokes eqn:
-    -> psi_t + inv(lap)( nonlinear ) = 1/Re lap(psi) + f   in Omega x (0, T)
-    -> periodic                                             on bdy(Omega) x (0,T)
-    -> psi = psi0                                           on Omega x {0}
-"""
-
-from .solver import *
+"""2D Navier-Stokes on a periodic box: make_rhs.py holds the equation."""

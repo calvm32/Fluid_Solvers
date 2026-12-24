@@ -1,10 +1,3 @@
-import numpy as np 
-
-def make_rhs(kx, ky):
-    ksq = kx[:,None]**2 + ky[None,:]**2
-
-    def rhs(u_hat, f_hat):
-        lap_u_hat = -ksq * u_hat
-        return lap_u_hat + f_hat
-
-    return rhs
+def make_rhs(grid):
+    """Heat equation u_t = lap(u) + f. Returns (mass, decay, explicit) for solvers_spectral/flow.py."""
+    return 1.0, grid.ksq, lambda u_hat: 0.0

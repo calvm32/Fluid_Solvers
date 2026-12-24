@@ -5,8 +5,15 @@ console. (This was adapted from Andrew Hicks' "q-tensor-3d") """
 import functools
 from datetime import datetime
 
-from firedrake import COMM_WORLD
-from firedrake.petsc import PETSc
+try:
+    from firedrake import COMM_WORLD
+    from firedrake.petsc import PETSc
+    parallel_print = PETSc.Sys.Print
+except ImportError:
+    # The spectral solvers also run without Firedrake, on one process.
+    from types import SimpleNamespace
+    COMM_WORLD = SimpleNamespace(rank=0, size=1)
+    parallel_print = print
 
 # utility functions
 
@@ -25,7 +32,7 @@ def Print(string='', *, color=None, **kwargs):
     if color is not None:
         string = colors[color] % string
 
-    PETSc.Sys.Print(string, **kwargs)
+    parallel_print(string, **kwargs)
 
 # decorators
 

@@ -1,167 +1,65 @@
-from firedrake import *
-import yaml
-from pathlib import Path
-import os
-import shutil
-import csv
+"""Relative L2 difference between NSE and NSV for several alpha, as in solvers_FEM/compare_2d."""
 import sys
-from mpi4py import MPI
-import matplotlib.pyplot as plt
-import numpy as np
-from scipy.optimize import curve_fit
+import time
 
-from modules.processing.printoff import blue
-from modules.processing.config_setup import *
-from modules.solvers_spectral import *
-from .make_rhs import *
-from .curve_fitter import *
+import numpy as np
+
+from modules.processing.post_processing.compare import plot_comparison
+from modules.processing.printoff import green, iter_info_verbose, text
+from modules.solvers_spectral.flow import Flow
+from modules.solvers_spectral.navier_stokes_2d.make_rhs import make_rhs as make_rhs_nse
+from modules.solvers_spectral.navier_stokes_voigt_2d.make_rhs import make_rhs as make_rhs_nsv
+from modules.solvers_spectral.setup import setup
+from modules.solvers_spectral.timesteppers import check_step, warn_if_dt_is_large
+
 
 def main(save_dir):
+    run = setup(save_dir, "psi")
+    cfg, grid = run.cfg, run.grid
+    t0, T, dt, sample_every = cfg["t0"], cfg["T"], cfg["dt"], cfg["sample_every"]
+    alphas = np.sort(np.array(cfg["alphas"], dtype=float))
+    if len(alphas) < 2 or alphas[0] <= 0:
+        raise ValueError("alphas must hold at least two values, all above 0")
 
-    num_comparisons = 20 
-    comparison_type = "sat_exp" #valid: power, exp, iter, sat_exp, log, log_sat, log_power, logistic
-    # iter
+    # every flow starts from the same field and sees the same forcing
+    psi0 = run.exact_hat(t0)
+    equations = [make_rhs_nse(grid, run.nu)] + [make_rhs_nsv(grid, run.nu, a) for a in alphas]
+    flows = [Flow(e, run.forcing, psi0, run.solver, run.theta) for e in equations]
+    warn_if_dt_is_large(grid, psi0, dt)
 
-    comm = MPI.COMM_WORLD
-    rank = comm.Get_rank()
+    def velocity_norm(psi_hat):
+        return grid.norm(grid.velocity_hat(psi_hat))
 
-    cfg, solver_parameters = load_run_configs(save_dir)
+    def vorticity_norm(psi_hat):
+        return grid.norm(grid.ksq*psi_hat)
 
-    plot_path = Path(save_dir) / "plots"
-    plot_path.mkdir(exist_ok=True)
+    times, velocity, vorticity = [], [], []
+    num_steps = int(np.rint((T - t0)/dt))
+    text(f"*** Comparing NSE with NSV for alpha = {alphas.tolist()} ***", spaced=True)
+    start = time.perf_counter()
 
-    # ------------------
-    # Configure settings
-    # ------------------
+    for step in range(1, num_steps + 1):
+        for flow in flows:
+            flow.step(t0 + (step - 1)*dt, dt)
 
-    # Extract settings
-    t0 = cfg["t0"]
-    T = cfg["T"]
-    dt = cfg["dt"]
-    Re = cfg["Re"]
-    alpha = cfg["alpha"]
+        if step % sample_every == 0 or step == num_steps:
+            nse, nsv = flows[0].u, [flow.u for flow in flows[1:]]
+            for u in [nse] + nsv:
+                check_step(flows[0], step, velocity_norm(u))
+            times.append(t0 + step*dt)
+            velocity.append([velocity_norm(u - nse)/velocity_norm(nse) for u in nsv])
+            vorticity.append([vorticity_norm(u - nse)/vorticity_norm(nse) for u in nsv])
+            iter_info_verbose("TIME STEP COMPLETED", f"difference from {velocity[-1][0]:.2e} to {velocity[-1][-1]:.2e}",
+                              i=step, n=num_steps)
 
-    vtkfile_name = "Soln"
-
-    # --------------------
-    # Setup spectral space
-    # --------------------
-
-    H = 10
-    L = 40
-    dof = 1e4
-
-    N = sqrt(dof/(H*L)) # number of subdivisions per unit length
-
-    Nx = 2*int(N*L/2)
-    Ny = 2*int(N*H/2)
-
-    dx = L/Nx
-    dy = H/Ny
-
-    # enforce CFL
-    dt = min(cfg["dt"], 0.5*Re*min(dx, dy)**2)
-
-    # Grid (periodic, endpoint excluded)
-    x = np.linspace(0,L,Nx,endpoint = False)
-    y = np.linspace(0,H,Ny,endpoint = False)
-    X,Y = np.meshgrid(x,y,indexing = "ij")
-
-    # wavenumbers
-    kx = 2.0*np.pi*np.fft.fftfreq(Nx,d = dx)
-    ky = 2.0*np.pi*np.fft.fftfreq(Ny,d = dy)
-    ksq = kx[:,None]**2 + ky[None,:]**2
-
-    # -------------------
-    # Configure functions
-    # -------------------
-
-    # initialize t for later
-    t = Constant(t0)
-
-    namespace = {
-        "x": X,
-        "y": Y,
-        "L": L,
-        "H": H,
-        "Re": Re,
-    }
-
-    numpy_cfg = load_run_numpy(save_dir, namespace)
-
-    # initial value
-    psi0 = numpy_cfg["numpy_psi0"](X, Y, t0)
-    psi_hat_0 = np.fft.fftn(psi0)
-
-    # setup forcing func
-    def f_func(t):
-        f = numpy_cfg["numpy_f"](X, Y, t)
-        return f
-    def f_hat_func(t):
-        f = numpy_cfg["numpy_f"](X, Y, t)
-        return np.fft.fftn(f)
-
-    # linear term for intfactor
-    L_hat = -ksq/Re
-
-    # ----------
-    # Run solver
-    # ----------
-
-    alpha_list = np.linspace(-5,4,num_comparisons)
-    for i in range(len(alpha_list)):
-        alpha_list[i] = exp(alpha_list[i])
-
-    omega_l2_list = np.zeros_like(alpha_list)
-    velocity_l2_list = np.zeros_like(alpha_list)
-
-    for i in range(len(alpha_list)):
-        alpha = alpha_list[i]
-
-
-        rhs_NSE, rhs_NSV = make_rhs(kx, ky, Re, alpha)
-        psi_hat_diff, times = timestepper_compare_RK4(rhs_NSE, rhs_NSV, psi_hat_0, f_hat_func, t0, T, dt)
-
-        # initial vorticity
-        psi0_hat = psi_hat_diff[..., 0]
-        omega0_hat = -(kx[:, None]**2 + ky[None, :]**2) * psi0_hat
-        omega0 = np.fft.ifftn(omega0_hat).real
-
-        omega_intime = []
-        velocity_intime = []
-
-        # convert to vorticity AND VELOCITY
-        for n in range(len(times) - 1):
-            #print(f"{n}/{len(times) - 1}")
-
-            # convert vorticity
-            omega_hat = -(kx[:, None]**2 + ky[None, :]**2) * psi_hat_diff[..., n]
-            omega = np.fft.ifftn(omega_hat).real
-
-            omega_intime.append(omega)
-
-            # convert velocity
-            u_hat = 1j*ky[None, :] * psi_hat_diff[..., n]
-            v_hat = -1j*kx[:, None] * psi_hat_diff[..., n]
-
-            u = np.fft.ifftn(u_hat).real
-            v = np.fft.ifftn(v_hat).real
-            velocity_intime.append(np.sqrt(np.sum(u**2 + v**2)))
-
-        omega_l2_list[i] = np.linalg.norm(omega_intime)
-        velocity_l2_list[i] = np.linalg.norm(velocity_intime)
-        print(f"solved {i+1}/{len(alpha_list)}")
-
-    # ----------------
-    # now plot things!
-    # ----------------
-
-    curve_fitter(alpha_list, omega_l2_list, comparison_type, yaxislabel=r"$||vorticity diff||_{L^2}$")
-    curve_fitter(alpha_list, velocity_l2_list, comparison_type, yaxislabel=r"$||velocity diff||_{L^2}$")
+    times, velocity, vorticity = np.array(times), np.array(velocity), np.array(vorticity)
+    np.savez(run.out_dir/"compare_data.npz", time=times, alpha=alphas, velocity=velocity, vorticity=vorticity)
+    plot_comparison(times, alphas, velocity, vorticity, run.out_dir/"plots")
+    green(f"\nCompleted after {(time.perf_counter() - start)/60} minutes", spaced=True)
+    return times, alphas, velocity, vorticity
 
 
 if __name__ == "__main__":
-    import sys
     if len(sys.argv) < 2:
         raise RuntimeError("Must provide save_dir as argument")
     main(sys.argv[1])
