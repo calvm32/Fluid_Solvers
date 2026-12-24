@@ -1,5 +1,8 @@
 import numpy as np
 from mpi4py import MPI
+from firedrake import Function, SpatialCoordinate
+
+from modules.processing.statistics.pdf_sampler_2d import nodal_weights
 
 
 class structure_funcs_2d:
@@ -15,14 +18,15 @@ class structure_funcs_2d:
 
         self.comm = mesh.comm
 
-        if hasattr(mesh, 'coordinates'):
-            self.coords = mesh.coordinates.dat.data_ro
-        elif hasattr(mesh, 'meshes'):
-            self.coords = mesh.meshes[0].coordinates.dat.data_ro
-        else:
-            raise AttributeError(f"Cannot extract coordinates from mesh of type {type(mesh)}")
+        # coordinates of the velocity nodes themselves, not of the mesh vertices
+        V = u.function_space().collapse()
+        self.u = u
+        self.coords = Function(V).interpolate(SpatialCoordinate(V.mesh())).dat.data_ro.copy()
 
-        self.values = u.dat.data_ro
+        # nodal areas, so that refined regions are not over-sampled
+        w = nodal_weights(V)
+        self.prob = w/w.sum()
+        self.area_fraction = w.sum()/self.comm.allreduce(w.sum(), op=MPI.SUM)
 
         self.ndofs = self.coords.shape[0]
 
@@ -46,109 +50,31 @@ class structure_funcs_2d:
         self.rng = np.random.default_rng(
             seed + self.comm.rank
         )
+        self.pair_rng = np.random.default_rng(seed + 10**6)
 
-    def sample(self, nsamples=20000):
+    def sample(self, nsamples=20000, nshifts=20):
+        """
+        Draw about nsamples area-weighted points from the whole domain and
+        accumulate (du . rhat)^2 over nshifts*nsamples random pairs. Points are
+        gathered first, so pairs also span partition boundaries.
+        """
 
-        rng = self.rng
+        n = int(round(nsamples*self.area_fraction))
+        idx = self.rng.choice(self.ndofs, size=n, p=self.prob)
+        local = np.hstack([self.coords[idx], self.u.dat.data_ro[idx]])
+        pts = np.vstack(self.comm.allgather(local))
 
-        # -------------------------
-        # local vectorized sampling
-        # -------------------------
-
-        i = rng.integers(
-            0,
-            self.ndofs,
-            size=nsamples
-        )
-
-        j = rng.integers(
-            0,
-            self.ndofs,
-            size=nsamples
-        )
-
-        mask = i != j
-
-        i = i[mask]
-        j = j[mask]
-
-        xi = self.coords[i]
-        xj = self.coords[j]
-
-        dx = xj - xi
-
-        r = np.linalg.norm(dx, axis=1)
-
-        mask = (
-            (r > 1e-14)
-            & (r < self.r_max)
-        )
-
-        if not np.any(mask):
-            return
-
-        i = i[mask]
-        j = j[mask]
-        dx = dx[mask]
-        r = r[mask]
-
-        rhat = dx / r[:, None]
-
-        ui = self.values[i]
-        uj = self.values[j]
-
-        du = uj - ui
-
-        du_long = np.sum(
-            du * rhat,
-            axis=1
-        )
-
-        vals = du_long**2
-
-        bins = np.searchsorted(
-            self.r_edges,
-            r,
-            side="right"
-        ) - 1
-
-        valid = (
-            (bins >= 0)
-            & (bins < len(self.S2))
-        )
-
-        bins = bins[valid]
-        vals = vals[valid]
-
-        # ----------------------
-        # local temporary arrays
-        # ----------------------
-
-        local_S2 = np.zeros_like(self.S2)
-        local_counts = np.zeros_like(self.counts)
-
-        np.add.at(local_S2, bins, vals)
-        np.add.at(local_counts, bins, 1)
-
-        # immediate synchronization
-        global_S2 = np.zeros_like(local_S2)
-        global_counts = np.zeros_like(local_counts)
-
-        self.comm.Allreduce(
-            local_S2,
-            global_S2,
-            op=MPI.SUM
-        )
-
-        self.comm.Allreduce(
-            local_counts,
-            global_counts,
-            op=MPI.SUM
-        )
-
-        # accumulate globally synchronized values
-        self.S2 += global_S2
-        self.counts += global_counts
+        # same generator on every rank, so S2 and counts stay synchronized
+        pts = pts[self.pair_rng.permutation(len(pts))]
+        for shift in self.pair_rng.integers(1, len(pts), size=nshifts):
+            d = np.roll(pts, shift, axis=0) - pts
+            r = np.linalg.norm(d[:, :2], axis=1)
+            keep = (r >= self.r_edges[0]) & (r < self.r_edges[-1])
+            d, r = d[keep], r[keep]
+            du_long = np.sum(d[:, 2:]*d[:, :2], axis=1)/r
+            bins = np.searchsorted(self.r_edges, r, side="right") - 1
+            np.add.at(self.S2, bins, du_long**2)
+            np.add.at(self.counts, bins, 1)
 
     def compute(self):
 

@@ -127,11 +127,8 @@ def main(save_dir):
                 solver_parameters=solver_parameters,
                 vtkfile_name=new_vtkfile_name)
 
-        final_error = 0
-        for err in u_error_list:
-            final_error += err
-        
-        final_error_list.append(sqrt(final_error))
+        final_error = u_error_list[-1]   # L2 error at the final time
+        final_error_list.append(final_error)
         
         green(f"Final L2 Error (temperature) = {final_error:0.8e}", spaced=True)
 

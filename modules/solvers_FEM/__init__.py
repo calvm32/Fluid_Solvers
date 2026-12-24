@@ -11,3 +11,5 @@ Modules:
 # individual files to use in solvers
 from .timesteppers import timestepper_CN
 from .timesteppers import timestepper_BDF2
+from .flow import *
+from .cda import *

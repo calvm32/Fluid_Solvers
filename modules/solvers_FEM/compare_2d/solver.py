@@ -1,238 +1,99 @@
-from firedrake import *
-import yaml
-from pathlib import Path
-import os
-import shutil
-import csv
 import sys
+import time
+from pathlib import Path
 
-from modules.solvers_FEM.timesteppers import *
-from .make_weak_form import *
-from modules.processing.printoff import blue
-from modules.processing.config_setup import *
 import matplotlib.pyplot as plt
 import numpy as np
+from firedrake import *
 
-from mpi4py import MPI
+from modules.processing.printoff import green, iter_info_verbose, text
+from modules.solvers_FEM.flow import Flow
+from modules.solvers_FEM.navier_stokes_2d import make_weak_form as nse
+from modules.solvers_FEM.navier_stokes_voigt_2d import make_weak_form as nsv
 
-def main(save_dir):
 
-    num_comparisons = 20
-    comparison_type = "logistic" #valid: power, exp, iter, sat_exp, log, log_sat, log_power, logistic
+def compare_alphas(get_data, Z, dx, ds, t0, T, dt, alphas, gamma, Re, theta=None, sample_every=25, out_dir=".", **kwargs):
+    """
+    Relative L2 difference of velocity and vorticity between NSE and NSV, for each alpha,
+    with BDF2 (theta=None) or Crank-Nicolson (theta given).
+    kwargs go to the time-step solvers (bcs, nullspace, solver_parameters, appctx, Umax, char_length).
+    """
+    alphas = np.sort(np.array(alphas, dtype=float))
+    if len(alphas) < 2 or alphas[0] <= 0:
+        raise ValueError("alphas must hold at least two values, all above 0")
 
-    comm = MPI.COMM_WORLD
-    rank = comm.Get_rank()
+    nse_forms = (nse.make_weak_form_BDF2, nse.make_weak_form_CN)
+    nsv_forms = (nsv.make_weak_form_BDF2, nsv.make_weak_form_CN)
+    reference = Flow(Z, dx, ds, get_data, nse_forms, (gamma, Re, None, kwargs), theta=theta)
+    flows = [Flow(Z, dx, ds, get_data, nsv_forms, (gamma, Re, a, kwargs), theta=theta) for a in alphas]
 
-    cfg, solver_parameters = load_run_configs(save_dir)
+    for flow in [reference] + flows:
+        flow.set_initial(get_data(t0))
 
-    plot_path = Path(save_dir) / "plots"
-    plot_path.mkdir(exist_ok=True)
+    # the forms are built once, and assembled again at every sample
+    u = reference.velocity
+    sizes = inner(u, u)*dx, curl(u)**2*dx
+    differences = [(inner(w.velocity - u, w.velocity - u)*dx, curl(w.velocity - u)**2*dx)
+                   for w in flows]
 
-    # ------------------
-    # Configure settings
-    # ------------------
+    times, velocity, vorticity = [], [], []
+    num_steps = int(np.rint((T - t0)/dt))
+    text(f"*** Comparing NSE with NSV for alpha = {alphas.tolist()} ***", spaced=True)
+    start = time.perf_counter()
 
-    # Extract settings
-    t0 = cfg["t0"]
-    T = cfg["T"]
-    dt = cfg["dt"]
-    theta = cfg["theta"]
-    gamma = cfg["gamma"]
-    Re = cfg["Re"]
-    G = cfg["G"]
-    P = cfg["P"]
-    solver = cfg["solver"]
-    elements = cfg["elements"]
-    views = cfg["views"]
+    for step in range(1, num_steps + 1):
+        t = t0 + (step - 1)*dt
+        for flow in [reference] + flows:
+            flow.step(t, dt)
 
-    # Build appctx
-    appctx = {
-        "Re": Re,
-        "gamma": gamma,
-        "velocity_space": 0
-    }
+        if step % sample_every == 0 or step == num_steps:
+            size_u, size_w = (float(assemble(form)) for form in sizes)
+            times.append(t + dt)
+            velocity.append([np.sqrt(float(assemble(du))/size_u) for du, _ in differences])
+            vorticity.append([np.sqrt(float(assemble(dw))/size_w) for _, dw in differences])
+            iter_info_verbose("TIME STEP COMPLETED", f"difference from {velocity[-1][0]:.2e} to {velocity[-1][-1]:.2e}",
+                              i=step, n=num_steps)
 
-    # views = news for solver param debugging
-    if views == "Full":
-        solver_parameters.update({
-            'ksp_view': None, 
-            'pc_view': None,
-            'snes_view': None, 
-            'pc_fieldsplit_view': None,
-            'firedrake_ksp_view': None,
-            'firedrake_pc_view': None,
-            'firedrake_ksp_view': None,
-            'firedrake_pc_view': None,
-        })
-    elif views == "Some":
-        solver_parameters.update({
-            'ksp_monitor_true_residual': None, 
-            'snes_monitor': None,
-        })
+    times, velocity, vorticity = np.array(times), np.array(velocity), np.array(vorticity)
+    if Z.mesh().comm.rank == 0:
+        out_dir = Path(out_dir)
+        np.savez(out_dir / "compare_data.npz", time=times, alpha=alphas, velocity=velocity, vorticity=vorticity)
+        plot_comparison(times, alphas, velocity, vorticity, out_dir / "plots")
+    green(f"\nCompleted after {(time.perf_counter() - start)/60} minutes", spaced=True)
+    return times, alphas, velocity, vorticity
 
-    vtkfile_name = "Soln"
 
-    # --------------
-    # Configure mesh
-    # --------------
+def plot_comparison(times, alphas, velocity, vorticity, plot_dir):
+    plot_dir.mkdir(exist_ok=True)
 
-    run_info_path = Path(save_dir) / "run_info.yaml"
+    for i, a in enumerate(alphas):
+        plt.semilogy(times, velocity[:, i], label=rf"$\alpha$ = {a:g}")
+    plt.xlabel("time")
+    plt.ylabel(r"$\|u_\alpha - u\|_{L^2} / \|u\|_{L^2}$")
+    plt.title("Difference between NSV and NSE over time")
+    plt.legend()
+    plt.grid(True)
+    plt.tight_layout()
+    plt.savefig(plot_dir / "compare_time.png", dpi=200)
+    plt.close()
 
-    with open(run_info_path, "r") as f:
-        run_info = yaml.safe_load(f)
-
-    mesh_name = run_info.get("mesh_name")
-
-    HERE = Path(__file__).resolve()
-
-    if mesh_name is not None:
-        MESH_PATH = os.path.join(save_dir, mesh_name)
-    else:
-        MESH_PATH = os.path.join(HERE.parents[2], f"settings/meshes/channel.msh")
-
-    # ------------
-    # Setup spaces
-    # ------------
-
-    blue(f"\n*** Starting solve ***", spaced=True)
-
-    mesh = Mesh(MESH_PATH)
-    x, y = SpatialCoordinate(mesh)
-
-    dx = Measure("dx", domain=mesh)
-    ds = Measure("ds", domain=mesh)
-
-    # get height H
-    y_coords = mesh.coordinates.dat.data[:, 1]
-
-    local_ymin = y_coords.min()
-    local_ymax = y_coords.max()
-
-    global_ymin = comm.allreduce(local_ymin, op=MPI.MIN)
-    global_ymax = comm.allreduce(local_ymax, op=MPI.MAX)
-
-    H = global_ymax - global_ymin
-
-    # get length L
-    x_coords = mesh.coordinates.dat.data[:, 0]
-
-    local_xmin = x_coords.min()
-    local_xmax = x_coords.max()
-
-    global_xmin = comm.allreduce(local_xmin, op=MPI.MIN)
-    global_xmax = comm.allreduce(local_xmax, op=MPI.MAX)
-
-    L = global_xmax - global_xmin
-
-    if elements == "SV":
-        k = 3  # or higher for stability on arbitrary triangles
-        V = VectorFunctionSpace(mesh, "CG", k)
-        W = FunctionSpace(mesh, "DG", k-1)
-        Z = V * W
-    elif elements == "TH":
-        V = VectorFunctionSpace(mesh, "CG", 2)
-        W = FunctionSpace(mesh, "CG", 1)
-        Z = V * W
-
-    if rank == 0:
-        print("\n--- Degrees of Freedom ---")
-        print(f"// V Total DoFs: {V.dof_count}")
-        print(f"// W Total DoFs: {W.dof_count}\n")
-
-    # -------------------
-    # Configure functions
-    # -------------------
-
-    # initialize t for later
-    t = Constant(t0)
-
-    namespace = {
-        "as_vector": as_vector,
-        "Constant": Constant,
-        "x": x,
-        "y": y,
-        "H": H,
-        "L": L,
-        "G": G,
-        "P": P,
-        "Re": Re,
-        "pi": pi,
-        "sin": sin,
-        "cos": cos,
-        "exp": exp,
-        "t": t,
-    }
-
-    ufl_cfg = load_run_ufls(save_dir, namespace)
-
-    # -------------------
-    # Boundary conditions
-    # -------------------
-
-    ufl_inflow = ufl_cfg["ufl_inflow"]
-    bc_inflow = DirichletBC(Z.sub(0), ufl_inflow, (2,4))
-    bc_walls = DirichletBC(Z.sub(0), Constant((0.0, 0.0)), (1,3))
-
-    bcs = [bc_walls, bc_inflow]
-    nullspace = MixedVectorSpaceBasis(Z, [Z.sub(0), VectorSpaceBasis(constant=True, comm=Z.mesh().comm)])
-
-    # ------------------
-    # Allocate functions
-    # ------------------
-
-    def get_data(t_curr):
-
-        t.assign(t_curr)
-
-        return {
-            "ufl_v0": ufl_cfg["ufl_v0"],
-            "ufl_p0": ufl_cfg["ufl_p0"],
-            "ufl_f": ufl_cfg["ufl_f"],
-            "ufl_g": ufl_cfg["ufl_g"]
-        }
-
-    # ----------
-    # Run solver
-    # ----------
-
-    alpha_list = np.linspace(-5,4,num_comparisons)
-    for i in range(len(alpha_list)):
-        alpha_list[i] = exp(alpha_list[i])
-
-    omega_l2_list = np.zeros_like(alpha_list)
-    velocity_l2_list = np.zeros_like(alpha_list)
-
-    for i in range(len(alpha_list)):
-        alpha = alpha_list[i]
-
-        omega_diff_list, v_diff_list = timestepper_BDF2_compare(get_data, 
-                Z, dx, ds, 
-                t0, T, dt, 
-                gamma=gamma, Re=Re, alpha=alpha,
-                sample_xmax=L, sample_ymax=H,
-                make_weak_form_NSV_BDF2=make_weak_form_NSV_BDF2,
-                make_weak_form_NSE_BDF2=make_weak_form_NSE_BDF2,
-                make_weak_form_NSV_CN=make_weak_form_NSV_CN,
-                make_weak_form_NSE_CN=make_weak_form_NSE_CN,
-                bcs=bcs, nullspace=nullspace,
-                solver_parameters=solver_parameters,
-                appctx=appctx, vtkfile_name=vtkfile_name)
-
-        omega_l2_list[i] = omega_diff_list[-1]
-        velocity_l2_list[i] = v_diff_list[-1]
-
-        print(f"solved {i+1}/{len(alpha_list)}")
-
-    # ----------------
-    # now plot things!
-    # ----------------
-
-    curve_fitter(alpha_list, omega_l2_list, comparison_type, yaxislabel=r"$||vorticity diff||_{L^2}$")
-    curve_fitter(alpha_list, velocity_l2_list, comparison_type, yaxislabel=r"$||velocity diff||_{L^2}$")
+    for values, name in ((velocity[-1], "velocity"), (vorticity[-1], "vorticity")):
+        slope = np.polyfit(np.log(alphas), np.log(values), 1)[0]
+        plt.loglog(alphas, values, "-o", label=f"{name}, slope {slope:.2f}")
+    plt.xlabel(r"$\alpha$")
+    plt.ylabel(r"relative $L^2$ difference from NSE")
+    plt.title(f"Difference between NSV and NSE at t = {times[-1]:g}")
+    plt.legend()
+    plt.grid(True, which="both")
+    plt.tight_layout()
+    plt.savefig(plot_dir / "compare_alpha.png", dpi=200)
+    plt.close()
 
 
 if __name__ == "__main__":
-    import sys
     if len(sys.argv) < 2:
         raise RuntimeError("Must provide save_dir as argument")
-    main(sys.argv[1])
+
+    # mesh, boundary conditions and settings come from the normal NSE solver
+    from modules.solvers_FEM.navier_stokes_2d.solver import main
+    main(sys.argv[1], compare=True)

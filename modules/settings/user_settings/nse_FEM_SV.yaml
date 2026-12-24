@@ -16,6 +16,8 @@ views: "None"       # valid:  "Full" for debugging by viewing ALL solver paramet
                     #         "None" for no debugging
 
 char_length: 1.0    # characteristic length: use for bluff bodies, airfoils, etc.
+stats_start: 0.0    # PDFs and structure functions only use t >= stats_start
+sample_every: 25    # steps between samples of forces, norms and statistics
 
 # probe: points to evaluate energy spectrum at, assuming Taylor's frozen flow hyp.
 # probe types to copy-paste

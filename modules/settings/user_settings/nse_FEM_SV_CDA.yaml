@@ -6,7 +6,9 @@ G: 0.0              # initial pressure gauge
 P: -1.0             # pressure strength (P*x + G)
 theta: 0.5          # theta constant
 gamma: 0.0          # grad-div stabilization constant
-mu: 10              # CDA AOT variable
+mu: 10.0            # CDA nudging strength; needs mu*dt < 0.5
+H_obs: 1.0          # CDA observation spacing: averages over boxes of this side
+spinup: 0.0         # time the reference flow runs before nudging starts
 
 solver: "BDF2"      # valid:  "BDF2" (Backward Differentiation) or 
                     #         "CN" (Crank-Nicolson)

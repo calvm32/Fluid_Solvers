@@ -15,6 +15,9 @@ class RunConfig:
     problem: str
     mms: bool
     elements: str | None
+    cda: bool = False
+    mesh: str | None = None
+    set: list | None = None
 
 # -----------------
 # template resolver
@@ -59,14 +62,14 @@ class TemplateResolver:
 
         if cfg.mms:
             return {
-                "user_user_settings": f"{TemplateResolver.BASE}/user_settings/heat_FEM.yaml",
+                "user_settings": f"{TemplateResolver.BASE}/user_settings/heat_FEM.yaml",
                 "solver": f"{TemplateResolver.BASE}/solver_parameters/heat_2d_FEM.yaml",
                 "ufl": f"{TemplateResolver.BASE}/user_expr/heat_FEM.yaml",
                 "solver_path": "modules.solvers_FEM.heat_2d.solver_MMS",
             }
         elif cfg.cda:
             return {
-                "user_settings": f"{TemplateResolver.BASE}/user_settings/heat_FEM.yaml",
+                "user_settings": f"{TemplateResolver.BASE}/user_settings/heat_FEM_CDA.yaml",
                 "solver": f"{TemplateResolver.BASE}/solver_parameters/heat_2d_FEM.yaml",
                 "ufl": f"{TemplateResolver.BASE}/user_expr/heat_FEM.yaml",
                 "solver_path": "modules.solvers_FEM.heat_2d.solver_CDA",
@@ -144,10 +147,10 @@ class TemplateResolver:
         elif cfg.elements is None:
             raise ValueError("This problem requires element type")
         elif cfg.cda:
-            raise ValueError("CDA (currently) invalid for comparing NSE and NSV")
+            raise ValueError("CDA invalid for comparing NSE and NSV")
         else:
             return {
-            "user_settings": f"{TemplateResolver.BASE}/user_settings/nsv_FEM_{cfg.elements.upper()}.yaml",
+            "user_settings": f"{TemplateResolver.BASE}/user_settings/compare_FEM_{cfg.elements.upper()}.yaml",
             "solver": f"{TemplateResolver.BASE}/solver_parameters/nse_2d_FEM_{cfg.elements.upper()}.yaml",
             "ufl": f"{TemplateResolver.BASE}/user_expr/nse_FEM.yaml",
             "solver_path": "modules.solvers_FEM.compare_2d.solver",
@@ -224,7 +227,7 @@ class TemplateResolver:
         if cfg.mms:
             raise ValueError("MMS invalid for comparing NSE and NSV")
         elif cfg.cda:
-            raise ValueError("CDA (currently) invalid for spectral methods")
+            raise ValueError("CDA invalid for comparing NSE and NSV")
         else:
             return {
                 "user_settings": f"{TemplateResolver.BASE}/user_settings/nsv_spec.yaml",
@@ -292,7 +295,7 @@ def apply_overrides(save_path, overrides):
 
         changes.append((file_name, key, old_value, value))
 
-    if cahnges is not []:
+    if changes:
         print("\nApplied overrides:")
 
     def fmt(v):
@@ -374,7 +377,7 @@ def build_parser():
     parser.add_argument(
         "--problem",
         required=True,
-        choices=["h2-fem", "h3-fem", "nse2-fem", "nsv2-fem", "comp2-fem",
+        choices=["h2-fem", "nse2-fem", "nsv2-fem", "comp2-fem",
                  "h2-spec", "nse2-spec", "nsv2-spec", "comp-spec"],
         help="Problem type"
     )

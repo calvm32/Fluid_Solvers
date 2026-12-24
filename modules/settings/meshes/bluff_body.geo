@@ -77,16 +77,12 @@ Circle(1004) = {104,105,101};
 // Physical surface
 // ----------------
 
-Spline(1001)={101 : 185};
-Spline(1002)={185 : 209};
-Spline(1003)={209 : 292, 101};
-
 Line Loop(2001)={1,2,3,4};
 Line Loop(2002) = {1001,1002,1003,1004};
 Plane Surface(3001)={2001,2002};
 
 Physical Surface("Fluid") = {3001};
-Physical Line("Airfoil") = {1001, 1002, 1003};
+Physical Line("Airfoil") = {1001, 1002, 1003, 1004};
 
 // ------------
 // Mesh control

@@ -15,7 +15,7 @@ from modules.processing.config_setup import *
 import matplotlib.pyplot as plt
 from modules.processing.post_processing.heat import plot_heat
 
-def main(save_dir):
+def main(save_dir, cda=False):
     comm = MPI.COMM_WORLD
     rank = comm.Get_rank()
 
@@ -93,6 +93,16 @@ def main(save_dir):
             "ufl_g": ufl_cfg["ufl_g"]
         }
 
+    # data assimilation runs use their own time loop
+    if cda:
+        from modules.solvers_FEM.cda import timestepper_CDA
+        timestepper_CDA(get_data, V, dx, ds, t0, T, dt,
+            make_weak_form_BDF2, make_weak_form_CN,
+            mu=cfg["mu"], H_obs=cfg["H_obs"], spinup=cfg["spinup"],
+            theta=theta if solver == "CN" else None,
+            solver_parameters=solver_parameters, out_dir=save_dir)
+        return
+
     # ----------
     # Run solver
     # ----------
@@ -115,9 +125,8 @@ def main(save_dir):
             solver_parameters=solver_parameters,
             vtkfile_name=vtkfile_name)
 
-    if mesh.rank.comm == 0:
-        data_path = Path("plot_final_data.npz") 
-        plot_heat(data_path)
+    if rank == 0:
+        plot_heat(Path("plot_final_data.npz"))
 
 if __name__ == "__main__":
 

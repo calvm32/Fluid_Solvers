@@ -7,7 +7,7 @@ def voigt_inner(u, v, alpha):
 # BDF2 weak form
 # --------------
 
-def make_weak_form_BDF2(idt, f, f_old, g, g_old, U_older, U_old, dx, ds, gamma, nu, alpha, u_obs=None, mu_cda=0.0):
+def make_weak_form_BDF2(idt, f, f_old, g, g_old, U_older, U_old, dx, ds, gamma, nu, alpha, nudge=None, mu_cda=0.0):
     """
     BDF2 Navier-Stokes
     - Oseen linearization
@@ -16,13 +16,16 @@ def make_weak_form_BDF2(idt, f, f_old, g, g_old, U_older, U_old, dx, ds, gamma, 
     - implicit grad-div
     """
 
-    # Extrapolated forcing
-    f_bdf2 = 2.0*f.sub(0) - f_old.sub(0)
-    g_bdf2 = 2.0*g.sub(0) - g_old.sub(0)
+    # BDF2 is fully implicit: data are evaluated at t_{n+1}
+    f_bdf2 = f.sub(0)
+    g_bdf2 = g.sub(0)
 
     # Old velocities
-    u_old,  _ = split(U_old)
+    u_old, _ = split(U_old)
     u_older, _ = split(U_older)
+
+    # second-order extrapolation of the advecting velocity to t_{n+1}
+    u_adv = 2.0*u_old - u_older
 
     def forms(U, V):
         u, p = split(U)
@@ -40,8 +43,8 @@ def make_weak_form_BDF2(idt, f, f_old, g, g_old, U_older, U_old, dx, ds, gamma, 
 
             # Skew-symmetric Oseen advection
             + 0.5 * (
-                inner(dot(u_old, nabla_grad(u)), v)
-              - inner(dot(u_old, nabla_grad(v)), u)
+                inner(dot(u_adv, nabla_grad(u)), v)
+                - inner(dot(u_adv, nabla_grad(v)), u)
             ) * dx
 
             # Pressure coupling
@@ -67,9 +70,9 @@ def make_weak_form_BDF2(idt, f, f_old, g, g_old, U_older, U_old, dx, ds, gamma, 
             - nu * inner(g_bdf2, v) * ds
         )
 
-        # add CDA AOT term
-        if u_obs is not None and mu_cda > 0.0:
-            a += mu_cda * inner(u - u_obs, v) * dx
+        # CDA (AOT) nudging: nudge = I_H(u_ref) - I_H(w), see solvers_FEM/cda.py
+        if nudge is not None and mu_cda > 0.0:
+            L += mu_cda * inner(nudge, v) * dx
 
         return a, L
 
@@ -80,7 +83,7 @@ def make_weak_form_BDF2(idt, f, f_old, g, g_old, U_older, U_old, dx, ds, gamma, 
 # CN weak form
 # ------------
 
-def make_weak_form_CN(idt, f, f_old, g, g_old, U_old, dx, ds, theta, gamma, nu, alpha, u_obs=None, mu_cda=0.0):
+def make_weak_form_CN(idt, f, f_old, g, g_old, U_old, dx, ds, theta, alpha, gamma, nu, nudge=None, mu_cda=0.0, U_older=None):
     """
     Crank-Nicolson Navier-Stokes-Voigt
       -> Oseen linearization
@@ -93,7 +96,10 @@ def make_weak_form_CN(idt, f, f_old, g, g_old, U_old, dx, ds, theta, gamma, nu, 
     g_mid = theta*g.sub(0) + (1.0 - theta)*g_old.sub(0)
 
     u_old = U_old.sub(0)
-    p_old = U_old.sub(1)
+    # advecting velocity at t_n + theta*dt, to second order when U_older is given
+    u_adv = u_old
+    if U_older is not None:
+        u_adv = (1.0 + theta)*u_old - theta*U_older.sub(0)
 
     def forms(U, V):
         u, p = split(U)
@@ -105,9 +111,9 @@ def make_weak_form_CN(idt, f, f_old, g, g_old, U_old, dx, ds, theta, gamma, nu, 
             idt * voigt_inner(u, v, alpha) * dx
 
             # Skew-symmetric Oseen advection
-            + 0.5 * (
-                inner(dot(u_old, nabla_grad(u)), v)
-              - inner(dot(u_old, nabla_grad(v)), u)
+            + 0.5 * theta * (
+                inner(dot(u_adv, nabla_grad(u)), v)
+              - inner(dot(u_adv, nabla_grad(v)), u)
             ) * dx
 
             # Viscosity
@@ -127,6 +133,12 @@ def make_weak_form_CN(idt, f, f_old, g, g_old, U_old, dx, ds, theta, gamma, nu, 
             # Time derivative
             idt * voigt_inner(u_old, v, alpha) * dx
 
+            # Explicit part of the advection
+            - 0.5 * (1 - theta) * (
+                inner(dot(u_adv, nabla_grad(u_old)), v)
+              - inner(dot(u_adv, nabla_grad(v)), u_old)
+            ) * dx
+
             # Explicit viscosity
             - (1 - theta)*nu * inner(grad(u_old), grad(v)) * dx
 
@@ -141,9 +153,9 @@ def make_weak_form_CN(idt, f, f_old, g, g_old, U_old, dx, ds, theta, gamma, nu, 
         if gamma != 0:
             L -= (1 - theta) * gamma * inner(div(u_old), div(v)) * dx
 
-        # add CDA AOT term
-        if u_obs is not None and mu_cda > 0.0:
-            a += mu_cda * inner(u - u_obs, v) * dx
+        # CDA (AOT) nudging: nudge = I_H(u_ref) - I_H(w), see solvers_FEM/cda.py
+        if nudge is not None and mu_cda > 0.0:
+            L += mu_cda * inner(nudge, v) * dx
 
         return a, L
 

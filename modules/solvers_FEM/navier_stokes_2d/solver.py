@@ -14,8 +14,9 @@ from modules.processing.printoff import blue
 from modules.processing.config_setup import *
 import matplotlib.pyplot as plt
 from modules.processing.post_processing.ns import plot_nse
+from modules.processing.checkpoint import load_mesh
 
-def main(save_dir):
+def main(save_dir, cda=False, compare=False):
 
     comm = MPI.COMM_WORLD
     rank = comm.Get_rank()
@@ -44,6 +45,8 @@ def main(save_dir):
     views = cfg["views"]
     char_length = cfg["char_length"]
     probes = cfg["probes"]
+    stats_start = cfg.get("stats_start")
+    sample_every = cfg.get("sample_every", 25)
 
     # Build appctx
     appctx = {
@@ -96,7 +99,7 @@ def main(save_dir):
 
     blue(f"\n*** Starting solve ***", spaced=True)
 
-    mesh = Mesh(MESH_PATH)
+    mesh = load_mesh(MESH_PATH)
     x, y = SpatialCoordinate(mesh)
 
     dx = Measure("dx", domain=mesh)
@@ -220,6 +223,27 @@ def main(save_dir):
 
     Umax = mesh.comm.allreduce(u_mag.dat.data_ro.max(), op=MPI.MAX)
 
+    # data assimilation runs use their own time loop
+    if cda:
+        from modules.solvers_FEM.cda import timestepper_BDF2_CDA
+        timestepper_BDF2_CDA(get_data, Z, dx, ds, t0, T, dt,
+            make_weak_form_BDF2, make_weak_form_CN,
+            mu=cfg["mu"], H_obs=cfg["H_obs"], spinup=cfg["spinup"],
+            gamma=gamma, Re=Re, bcs=bcs, nullspace=nullspace,
+            solver_parameters=solver_parameters, appctx=appctx,
+            Umax=Umax, char_length=char_length, out_dir=save_dir)
+        return
+
+    # comparison runs advance NSE and several NSV flows side by side
+    if compare:
+        from modules.solvers_FEM.compare_2d.solver import compare_alphas
+        compare_alphas(get_data, Z, dx, ds, t0, T, dt, cfg["alphas"], gamma, Re,
+            theta=theta if solver == "CN" else None,
+            sample_every=sample_every, out_dir=save_dir,
+            bcs=bcs, nullspace=nullspace, solver_parameters=solver_parameters,
+            appctx=appctx, Umax=Umax, char_length=char_length)
+        return
+
     # ----------
     # Run solver
     # ----------
@@ -234,7 +258,9 @@ def main(save_dir):
                 bcs=bcs, nullspace=nullspace,
                 solver_parameters=solver_parameters,
                 appctx=appctx, vtkfile_name=vtkfile_name, 
-                Umax=Umax, char_length=char_length, probes=probes)
+                Umax=Umax, char_length=char_length, probes=probes,
+                stats_start=stats_start, sample_every=sample_every,
+                checkpoint=True)
 
     elif solver == "BDF2":
             v_error_list, p_error_list = timestepper_BDF2(get_data, 
@@ -247,7 +273,9 @@ def main(save_dir):
                 bcs=bcs, nullspace=nullspace,
                 solver_parameters=solver_parameters,
                 appctx=appctx, vtkfile_name=vtkfile_name, 
-                Umax=Umax, char_length=char_length, probes=probes)
+                Umax=Umax, char_length=char_length, probes=probes,
+                stats_start=stats_start, sample_every=sample_every,
+                checkpoint=True)
 
     comm.Barrier()
     if rank == 0:
