@@ -13,7 +13,7 @@ class Flow:
         self.u_older, self.u_old, self.u = Function(Z), Function(Z), Function(Z)
         self.first = True
         self.solve_CN = create_timestep_solver_CN(
-            get_data, Z, dx, ds, self.u_old, self.u, make_weak_form_CN, True, 0,
+            get_data, Z, dx, ds, self.u_old, self.u, make_weak_form_CN, True, 1.0,
             gamma, Re, alpha, nudge=nudge, mu_cda=mu, **kwargs)
         self.solve_BDF2 = create_timestep_solver_BDF2(
             get_data, Z, dx, ds, self.u_older, self.u_old, self.u, make_weak_form_BDF2, True,

@@ -2,7 +2,7 @@ from firedrake import *
 
 def create_timestep_solver_CN(get_data, Z, dx , ds, u_old, u, make_weak_form, is_mixed, theta, gamma, Re,
                            alpha, bcs=None, nullspace=None, solver_parameters=None, appctx=None, 
-                           Umax=1, char_length=1, nudge=None, mu_cda=0.0):
+                           Umax=1, char_length=1, nudge=None, mu_cda=0.0, u_older=None):
     """
     Prepare Crank-Nicolson theta-scheme for 
         - given solution u_old at time t 
@@ -11,8 +11,10 @@ def create_timestep_solver_CN(get_data, Z, dx , ds, u_old, u, make_weak_form, is
     Return a solve function taking (t, dt)
     """
 
-    # data assimilation arguments, only passed on when they are used
-    cda = {} if nudge is None else {"nudge": nudge, "mu_cda": mu_cda}
+    # optional arguments of the weak form, only passed on when they are used
+    extra = {} if nudge is None else {"nudge": nudge, "mu_cda": mu_cda}
+    if u_older is not None:
+        extra["U_older"] = u_older
 
     # Initialize coefficients
     idt = Constant(0.0)
@@ -31,11 +33,11 @@ def create_timestep_solver_CN(get_data, Z, dx , ds, u_old, u, make_weak_form, is
         nu = Umax*char_length/Re
         if alpha == None:
             a, L = make_weak_form(
-                idt, f, f_old, g, g_old, u_old, dx, ds, theta, gamma, nu, **cda
+                idt, f, f_old, g, g_old, u_old, dx, ds, theta, gamma, nu, **extra
             )(u, TestFunction(Z))
         else: 
             a, L = make_weak_form(
-                idt, f, f_old, g, g_old, u_old, dx, ds, theta, gamma, nu, alpha, **cda
+                idt, f, f_old, g, g_old, u_old, dx, ds, theta, gamma, nu, alpha, **extra
             )(u, TestFunction(Z))
         F = a - L
         problem_var = NonlinearVariationalProblem(F, u, bcs=bcs)
@@ -66,33 +68,23 @@ def create_timestep_solver_CN(get_data, Z, dx , ds, u_old, u, make_weak_form, is
         Update problem data to interval (t, t+dt) and run solver
         """
         idt.assign(1.0/dt)
-        data_old = get_data(t)
-        data_new = get_data(t+dt)
 
-        if is_mixed:
-            f.sub(0).interpolate(data_new["ufl_f"])
-            g.sub(0).interpolate(data_new["ufl_g"])
-            f_old.sub(0).interpolate(data_old["ufl_f"])
-            g_old.sub(0).interpolate(data_old["ufl_g"])
-        else:
-            f.interpolate(data_new["ufl_f"])
-            g.interpolate(data_new["ufl_g"])
-            f_old.interpolate(data_old["ufl_f"])
-            g_old.interpolate(data_old["ufl_g"])
+        # get_data returns expressions that follow the current time, so the old
+        # data must be interpolated before asking for the new data
+        for t_data, f_data, g_data in ((t, f_old, g_old), (t + dt, f, g)):
+            data = get_data(t_data)
+            if is_mixed:
+                f_data.sub(0).interpolate(data["ufl_f"])
+                g_data.sub(0).interpolate(data["ufl_g"])
+            else:
+                f_data.interpolate(data["ufl_f"])
+                g_data.interpolate(data["ufl_g"])
 
         # Run the solver
         solver.solve()
 
     return solve_one_step
 
-
-# ======== ======== ======== ======== ======== ======== ======== ======== ======== ======== ======== ========
-
-# ======== ======== ======== ======== ======== ======== ======== ======== ======== ======== ======== ========
-
-# ======== ======== ======== ======== ======== ======== ======== ======== ======== ======== ======== ========
-
-# ======== ======== ======== ======== ======== ======== ======== ======== ======== ======== ======== ========
 
 # ======== ======== ======== ======== ======== ======== ======== ======== ======== ======== ======== ========
 
@@ -110,8 +102,10 @@ def create_timestep_solver_BDF2(get_data, Z, dx , ds, u_older, u_old, u, make_we
     Return a solve function taking (t, dt)
     """
 
-    # data assimilation arguments, only passed on when they are used
-    cda = {} if nudge is None else {"nudge": nudge, "mu_cda": mu_cda}
+    # optional arguments of the weak form, only passed on when they are used
+    extra = {} if nudge is None else {"nudge": nudge, "mu_cda": mu_cda}
+    if u_older is not None:
+        extra["U_older"] = u_older
 
     # Initialize coefficients
     idt = Constant(0.0)
@@ -130,11 +124,11 @@ def create_timestep_solver_BDF2(get_data, Z, dx , ds, u_older, u_old, u, make_we
         nu = Umax*char_length/Re
         if alpha == None:
             a, L = make_weak_form(
-                idt, f, f_old, g, g_old, u_older, u_old, dx, ds, gamma, nu, **cda
+                idt, f, f_old, g, g_old, u_old, dx, ds, theta, gamma, nu, **extra
             )(u, TestFunction(Z))
         else: 
             a, L = make_weak_form(
-                idt, f, f_old, g, g_old, u_older, u_old, dx, ds, gamma, nu, alpha, **cda
+                idt, f, f_old, g, g_old, u_old, dx, ds, theta, gamma, nu, alpha, **extra
             )(u, TestFunction(Z))
         F = a - L
         problem_var = NonlinearVariationalProblem(F, u, bcs=bcs)
@@ -165,19 +159,17 @@ def create_timestep_solver_BDF2(get_data, Z, dx , ds, u_older, u_old, u, make_we
         Update problem data to interval (t, t+dt) and run solver
         """
         idt.assign(1.0/dt)
-        data_old = get_data(t)
-        data_new = get_data(t+dt)
 
-        if is_mixed:
-            f.sub(0).interpolate(data_new["ufl_f"])
-            g.sub(0).interpolate(data_new["ufl_g"])
-            f_old.sub(0).interpolate(data_old["ufl_f"])
-            g_old.sub(0).interpolate(data_old["ufl_g"])
-        else:
-            f.interpolate(data_new["ufl_f"])
-            g.interpolate(data_new["ufl_g"])
-            f_old.interpolate(data_old["ufl_f"])
-            g_old.interpolate(data_old["ufl_g"])
+        # get_data returns expressions that follow the current time, so the old
+        # data must be interpolated before asking for the new data
+        for t_data, f_data, g_data in ((t, f_old, g_old), (t + dt, f, g)):
+            data = get_data(t_data)
+            if is_mixed:
+                f_data.sub(0).interpolate(data["ufl_f"])
+                g_data.sub(0).interpolate(data["ufl_g"])
+            else:
+                f_data.interpolate(data["ufl_f"])
+                g_data.interpolate(data["ufl_g"])
 
         # Run the solver
         solver.solve()

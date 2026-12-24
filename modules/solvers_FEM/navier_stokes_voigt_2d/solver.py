@@ -234,7 +234,7 @@ def main(save_dir, cda=False):
             solver_parameters=solver_parameters, appctx=appctx,
             Umax=Umax, char_length=char_length, out_dir=save_dir)
         return
-        
+
     # ----------
     # Run solver
     # ----------
@@ -249,7 +249,9 @@ def main(save_dir, cda=False):
                 bcs=bcs, nullspace=nullspace,
                 solver_parameters=solver_parameters,
                 appctx=appctx, vtkfile_name=vtkfile_name, 
-                Umax=Umax, char_length=char_length, probes=probes)
+                Umax=Umax, char_length=char_length, probes=probes,
+                stats_start=stats_start, sample_every=sample_every,
+                checkpoint=True)
 
     elif solver == "BDF2":
             v_error_list, p_error_list = timestepper_BDF2(get_data, 

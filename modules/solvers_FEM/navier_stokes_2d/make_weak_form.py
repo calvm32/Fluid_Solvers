@@ -80,7 +80,7 @@ def make_weak_form_BDF2(idt, f, f_old, g, g_old, U_older, U_old, dx, ds, gamma, 
 # CN weak form
 # ------------
 
-def make_weak_form_CN(idt, f, f_old, g, g_old, U_old, dx, ds, theta, gamma, nu, nudge=None, mu_cda=0.0):
+def make_weak_form_CN(idt, f, f_old, g, g_old, U_old, dx, ds, theta, gamma, nu, nudge=None, mu_cda=0.0, U_older=None):
     """
     Crank-Nicolson Navier-Stokes-Voigt
       -> Oseen linearization
@@ -93,7 +93,10 @@ def make_weak_form_CN(idt, f, f_old, g, g_old, U_old, dx, ds, theta, gamma, nu, 
     g_mid = theta*g.sub(0) + (1.0 - theta)*g_old.sub(0)
 
     u_old = U_old.sub(0)
-    p_old = U_old.sub(1)
+    # advecting velocity at t_n + theta*dt, to second order when U_older is given
+    u_adv = u_old
+    if U_older is not None:
+        u_adv = (1.0 + theta)*u_old - theta*U_older.sub(0)
 
     def forms(U, V):
         u, p = split(U)
@@ -105,9 +108,9 @@ def make_weak_form_CN(idt, f, f_old, g, g_old, U_old, dx, ds, theta, gamma, nu, 
             idt * inner(u, v) * dx
 
             # Skew-symmetric Oseen advection
-            + 0.5 * (
-                inner(dot(u_old, nabla_grad(u)), v)
-              - inner(dot(u_old, nabla_grad(v)), u)
+            + 0.5 * theta * (
+                inner(dot(u_adv, nabla_grad(u)), v)
+              - inner(dot(u_adv, nabla_grad(v)), u)
             ) * dx
 
             # Viscosity
@@ -126,6 +129,12 @@ def make_weak_form_CN(idt, f, f_old, g, g_old, U_old, dx, ds, theta, gamma, nu, 
         L = (
             # Time derivative
             idt * inner(u_old, v) * dx
+
+            # Explicit part of the advection
+            - 0.5 * (1 - theta) * (
+                inner(dot(u_adv, nabla_grad(u_old)), v)
+              - inner(dot(u_adv, nabla_grad(v)), u_old)
+            ) * dx
 
             # Explicit viscosity
             - (1 - theta)*nu * inner(grad(u_old), grad(v)) * dx
