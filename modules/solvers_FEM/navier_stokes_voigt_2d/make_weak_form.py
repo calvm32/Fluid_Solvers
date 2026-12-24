@@ -83,7 +83,7 @@ def make_weak_form_BDF2(idt, f, f_old, g, g_old, U_older, U_old, dx, ds, gamma, 
 # CN weak form
 # ------------
 
-def make_weak_form_CN(idt, f, f_old, g, g_old, U_old, dx, ds, theta, gamma, nu, nudge=None, mu_cda=0.0, U_older=None):
+def make_weak_form_CN(idt, f, f_old, g, g_old, U_old, dx, ds, theta, alpha, gamma, nu, nudge=None, mu_cda=0.0, U_older=None):
     """
     Crank-Nicolson Navier-Stokes-Voigt
       -> Oseen linearization
