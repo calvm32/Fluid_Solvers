@@ -225,10 +225,11 @@ def main(save_dir, cda=False, compare=False):
 
     # data assimilation runs use their own time loop
     if cda:
-        from modules.solvers_FEM.cda import timestepper_BDF2_CDA
-        timestepper_BDF2_CDA(get_data, Z, dx, ds, t0, T, dt,
+        from modules.solvers_FEM.cda import timestepper_CDA
+        timestepper_CDA(get_data, Z, dx, ds, t0, T, dt,
             make_weak_form_BDF2, make_weak_form_CN,
             mu=cfg["mu"], H_obs=cfg["H_obs"], spinup=cfg["spinup"],
+            theta=theta if solver == "CN" else None,
             gamma=gamma, Re=Re, bcs=bcs, nullspace=nullspace,
             solver_parameters=solver_parameters, appctx=appctx,
             Umax=Umax, char_length=char_length, out_dir=save_dir)
