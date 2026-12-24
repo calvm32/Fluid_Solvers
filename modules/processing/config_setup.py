@@ -141,7 +141,7 @@ def load_config(path):
 
 def load_solver_parameters(path, *, dt=dt):
     with open(path) as f:
-        params = yaml.safe_load(f)["solver_parameters"]
+        params = yaml.safe_load(f)["solver_parameters"] or {}   # empty for spectral solvers
     params = {k: coerce_numeric(v) for k, v in params.items()}
     if dt != 0:
         for k, v in params.items():

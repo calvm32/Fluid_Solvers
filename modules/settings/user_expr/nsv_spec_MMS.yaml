@@ -1,8 +1,5 @@
-scale: 5.0
+# exact streamfunction
+numpy_psi0: "(np.sin(2*pi*x/L)*np.sin(2*pi*y/H) + np.sin(2*pi*x/L))*np.exp(-t)"
 
-# psi initial guess
-numpy_psi0: "np.sin(2*pi*x / L)*np.sin(2*pi*y / H)*np.exp(-t)"
-numpy_psi_t: "-np.sin(2*pi*x / L)*np.sin(2*pi*y / H)*np.exp(-t)"
-
-# source term
-numpy_f: "(-1 + (-alpha**2 + 1/Re)*( (2*pi/L)**2 + (2*pi/H)**2 ))*( np.sin(2*pi*x / L)*np.sin(2*pi*y / H)*np.exp(-t) )"
+# source term that makes it exact: psi_t - alpha^2 lap(psi_t) - nu lap(psi) + lap^{-1}(u . grad(vorticity))
+numpy_f: "(-1 + (nu - alpha**2)*((2*pi/L)**2 + (2*pi/H)**2))*np.sin(2*pi*x/L)*np.sin(2*pi*y/H)*np.exp(-t) + (-1 + (nu - alpha**2)*(2*pi/L)**2)*np.sin(2*pi*x/L)*np.exp(-t) + 0.5*(2*pi/L)*(2*pi/H)**3/(4*(2*pi/L)**2 + (2*pi/H)**2)*np.sin(4*pi*x/L)*np.cos(2*pi*y/H)*np.exp(-2*t)"

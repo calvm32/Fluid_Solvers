@@ -6,6 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "nsv"
 version = "0.1.0"
 requires-python = ">=3.10"
+dependencies = ["numpy", "matplotlib", "PyYAML", "ruamel.yaml"]   # enough for the spectral solvers
 
 [project.scripts]
 mysave = "modules.scripts.mysave:main"

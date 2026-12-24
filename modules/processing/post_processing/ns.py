@@ -142,23 +142,17 @@ def plot_nse(data_path):
     # Lift and drag funcs
     # -------------------
 
-    plt.plot(every_time, lift, "-o")
-    plt.xlabel("time")
-    plt.ylabel("Lift Coefficient")
-    plt.title("Lift Coefficient vs. Time")
-    plt.grid(True)
-    plt.tight_layout()
-    plt.savefig(out_dir / "lift.png", dpi=200)
-    plt.close()
-
-    plt.plot(every_time, drag, "-o")
-    plt.xlabel("time")
-    plt.ylabel("Drag Coefficient")
-    plt.title("Drag Coefficient vs. Time")
-    plt.grid(True)
-    plt.tight_layout()
-    plt.savefig(out_dir / "drag.png", dpi=200)
-    plt.close()
+    for name, values in (("lift", lift), ("drag", drag)):
+        if np.isnan(values).all():      # no body in the flow
+            continue
+        plt.plot(every_time, values, "-o")
+        plt.xlabel("time")
+        plt.ylabel(f"{name.capitalize()} Coefficient")
+        plt.title(f"{name.capitalize()} Coefficient vs. Time")
+        plt.grid(True)
+        plt.tight_layout()
+        plt.savefig(out_dir / f"{name}.png", dpi=200)
+        plt.close()
 
     # ---------------
     # Energy spectrum
